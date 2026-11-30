@@ -5,7 +5,7 @@ declare(strict_types=1);
 final class App
 {
     /** Raise by 0.0.1 with every change. */
-    public const VERSION = '1.0.3';
+    public const VERSION = '1.0.4';
     public const REPOSITORY = 'https://github.com/mortally4634/Channel';
     public const COPYRIGHT = '© 2026 NuKoma and the Channel developers';
 

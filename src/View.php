@@ -428,7 +428,7 @@ final class View
         $stats = $this->app->boards->stats();
         $stat = fn (string $label, string $value) => "<div class=\"stat\"><b>$label</b> $value</div>";
         $welcome = trim($this->app->setting('news'));
-        $html = "<div id=\"doc\"><div class=\"logo\"><a href=\"{$this->u()}\"><img src=\"{$this->asset('img/logo.svg')}\" width=\"300\" height=\"80\" alt=\"\"></a><h1>{$this->e($site)}</h1></div>"
+        $html = "<div id=\"doc\"><div class=\"siteName\"><h1>{$this->e($site)}</h1></div>"
             . ($welcome !== '' ? $this->box($this->t('News'), nl2br($this->e($welcome))) : '')
             . $this->box($this->t('Boards'), $columns !== '' ? $columns : "<p class=\"empty\">{$this->t('No boards yet. An admin can create one under Manage.')}</p>", 'boards')
             . $this->box($this->t('Popular Threads'), $popular !== '' ? "<div class=\"popularList\">$popular</div>" : "<p class=\"empty\">{$this->t('Nothing posted yet.')}</p>")

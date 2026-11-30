@@ -186,9 +186,8 @@ input[name=options]::placeholder { font-size: 8pt; }
 
 /* Boxes: front page, rules, staff area */
 #doc { max-width: 750px; margin: auto; }
-.logo { text-align: center; margin: 10px 0; }
-.logo img { max-width: 100%; height: auto; }
-.logo h1 { margin: 0; font: bold 30px Tahoma, sans-serif; letter-spacing: -1px; color: var(--title); }
+.siteName { text-align: center; margin: 14px 0; }
+.siteName h1 { margin: 0; font: bold 30px Tahoma, sans-serif; letter-spacing: -1px; color: var(--title); }
 .box { border: 1px solid var(--title); background: var(--field); margin: 0 auto .6em; }
 .box > h2, .box > summary { background: var(--head); color: var(--head-text); font-size: 13pt; margin: 0; padding: 3px 8px; }
 .box > summary { cursor: pointer; font-weight: bold; }

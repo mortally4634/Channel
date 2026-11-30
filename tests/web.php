@@ -127,7 +127,7 @@ try {
     expect('own post deleted', 302, request('anon', '/delete', ['board' => 'test', 'ids' => ['2'], 'password' => 'pw2', 'action' => 'delete']));
     lacks('id="p2"', request('anon', '/test/thread/1')[1]);
 
-    $footer = 'Running <a href="https://github.com/mortally4634/Channel" rel="noopener" target="_blank">Channel</a> v1.0.3.';
+    $footer = 'Running <a href="https://github.com/mortally4634/Channel" rel="noopener" target="_blank">Channel</a> v1.0.4.';
     expect('footer names the version and project', 200, request('anon', '/'), $footer, 'NuKoma and the Channel developers');
 
     [$code, , $head] = request('reader', '/language/es', headers: ['Referer: http://127.0.0.1:8099/test/']);

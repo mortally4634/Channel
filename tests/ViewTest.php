@@ -51,6 +51,15 @@ test('view: the placeholder shows the engine name, not the site name', function 
     contains('<b>Channel</b>', boardPage($app));
 });
 
+test('view: the front page shows the owner\'s site name and no engine logo', function () {
+    $app = site();
+    $app->setSetting('site', 'Somewhere');
+    $html = (new View($app, null))->home();
+    contains('<h1>Somewhere</h1>', $html);
+    lacks('img/logo', $html);
+    lacks('class="logo"', $html);
+});
+
 test('view: board pages show a banner picture and ignore other files', function () {
     $app = site();
     $banners = dirname($app->config['uploads']) . '/img/banners';

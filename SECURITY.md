@@ -1,6 +1,6 @@
 # Security policy
 
-This document describes version **1.0.3**. Channel has automated tests but **has
+This document describes version **1.0.4**. Channel has automated tests but **has
 not had an independent security review or penetration test**. Treat it
 accordingly.
 
