@@ -1,0 +1,7 @@
+# Saved third-party pages and screenshots. Never publish these.
+references/
+
+data/*
+!data/.htaccess
+public/uploads/*
+!public/uploads/.htaccess

@@ -1,0 +1,8 @@
+# Uploaded files are data only. Nothing in this folder may run.
+<FilesMatch "\.(?i:ph[a-z0-9]*|cgi|pl|py|sh|html?|shtml|svgz?|js)$">
+  Require all denied
+</FilesMatch>
+<IfModule mod_headers.c>
+  Header set X-Content-Type-Options "nosniff"
+  Header set Content-Security-Policy "default-src 'none'; img-src 'self'; media-src 'self'; sandbox"
+</IfModule>

@@ -1,0 +1,27 @@
+server {
+    listen 80;
+    server_name board.example.com;
+    root /var/www/channel/public;
+    index index.php;
+    client_max_body_size 10m;
+
+    # Uploads are served as plain files. This block must come before the PHP block.
+    location ^~ /uploads/ {
+        location ~* \.(?!(jpg|png|gif|webp|webm|mp4)$)[a-z0-9]+$ { deny all; }
+        add_header X-Content-Type-Options nosniff;
+        add_header Content-Security-Policy "default-src 'none'; img-src 'self'; media-src 'self'; sandbox";
+    }
+
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    location = /index.php {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root/index.php;
+        fastcgi_pass unix:/run/php/php-fpm.sock;
+    }
+
+    location ~ \.php$ { deny all; }
+    location ~ /\. { deny all; }
+}

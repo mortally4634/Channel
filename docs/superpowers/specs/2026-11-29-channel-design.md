@@ -1,193 +1,220 @@
 # Channel: design
 
 Date: 2026-11-29
-Status: waiting for approval
+Status: waiting for approval. Replaces the earlier front-end-only version.
 
 ## Intent
 
-Channel is a front-end imageboard template that will be released for other people
-to use. It should feel as close to 4chan as an independently written template can,
-and be easy to use both for visitors and for the person setting it up.
+Channel is a complete imageboard engine, released as a template that other people
+install and build their own imageboards on. It should look and behave as close to
+4chan as independently written software can, and be easy both to run and to use.
 
 ## Goals
 
-- The classic imageboard layout and behaviour: front page, board pages, catalog,
-  thread pages and posting.
-- Works by double-clicking `index.html`. No install, build step, server or network.
-- A visitor can try everything, including posting, with demo data.
-- A template user can rename the site and change boards by editing one file.
-- A backend developer can connect a real server by replacing one file.
+- A full backend: boards, threads, posting, uploads, archive and moderation.
+- Installs on ordinary PHP web hosting: upload, open a setup page, done.
+- Owners manage boards, staff, rules and settings in the browser.
+- Safe to put on the public internet with its default settings.
 
-## Non-goals
+## Non-goals (first release)
 
-- Server code: storage, uploads, accounts, moderation tools, bans, rate limits.
-- CAPTCHA (the post form leaves a marked place for one).
-- Video uploads (WebM, MP4).
-- Translations.
+- Paid passes, advertising, country flags, drawing tools, maths notation, Flash.
+- Importing data from vichan or other engines.
+- Federation and translations.
+- Large-site scaling (multiple servers, caching layers).
 
 ## Anti-goals
 
-- Copying 4chan's code, logo, mascot, banners, rules text, posts or images.
+- Using 4chan's source code, whether leaked or reposted, or its logo, mascot,
+  banners, rules text, posts or images.
 - Presenting Channel as 4chan or as connected to it.
-- A demo that looks secure but isn't. Anything that needs a server to be safe is
-  labelled as demo-only.
+- Features that look protective but are not.
 
 ## Constraints
 
-- All code and artwork is original. Pages saved from a browser may be used only as
-  a visual reference for layout.
-- Plain HTML, CSS and JavaScript with no dependencies. Scripts are classic
-  scripts, because ES modules and `fetch` of local files fail over `file://`.
-- Current Chrome, Edge, Firefox and Safari.
-- Post text is untrusted. It is rendered by building DOM nodes and text content,
-  never by inserting it as HTML. Links are limited to `http` and `https`. This
-  matters because users will connect the template to real servers.
+- All code and artwork is original. Behaviour is modelled on public documentation,
+  general knowledge of the site, and any pages the project owner saves from a
+  browser as a visual reference. The live site has not been inspected, so details
+  may differ from it.
+- PHP 8.2 or newer with PDO (SQLite or MySQL driver), GD, mbstring and fileinfo.
+  FFmpeg is optional and only needed for video.
+- No framework and no third-party packages needed to run. No build step.
+- Works on Apache and nginx.
 
 ## Approaches
 
 | Approach | Gives | Costs |
 |---|---|---|
-| A. Working imageboard (Node.js, SQLite) | Runs as a real board | Most work; security upkeep |
-| **B. Front-end only (picked)** | Pages and browser behaviour, easy to open and edit | Each user supplies the server |
-| C. Theme for an existing engine | Posting and moderation for free | Tied to that engine and its licence |
+| **1. New engine in PHP (chosen)** | Runs on cheap hosting | All written and security-tested from scratch |
+| 2. New engine in Node.js | Cleaner development | Many cheap hosts cannot run it |
+| 3. Fork vichan | Many features soonest | Old code, its upkeep and its licence |
 
-B was chosen by the project owner, with user friendliness as a priority. A was the
-recommendation, for running out of the box.
+The project owner asked for something like vichan, reverse engineered from 4chan,
+and did not name a row. Choosing 1 is the builder's recommendation, subject to
+approval of this document. Rebuilding behaviour from the outside rules out 3.
 
 ## Pages
 
-| File | Shows |
+| Address | Shows |
 |---|---|
-| `index.html` | Logo, short welcome, boards grouped by category, popular threads, site stats, footer |
-| `board.html?b=ID&p=N` | Board bar, title, new-thread form, thread previews (opening post and latest replies, omitted counts, expand in place), page links |
-| `catalog.html?b=ID` | Grid of threads; sort by bump order, last reply, newest, reply count; search; small or large thumbnails; show or hide text |
-| `thread.html?b=ID&t=N` | All posts, reply form, update button and auto-update, reply, image and poster counts, top and bottom navigation |
-| `rules.html`, `faq.html` | Placeholder text for the template user to replace |
-| `404.html` | Friendly "not found" with a way back |
+| `/` | Logo, welcome, news, boards by category, popular threads, statistics |
+| `/{board}/`, `/{board}/2` | Thread previews, new-thread form, page links |
+| `/{board}/catalog` | Thread grid with sorting, search and size options |
+| `/{board}/thread/{n}` | Full thread, reply form, auto-update, counts |
+| `/{board}/archive` | Closed, read-only threads that fell off the last page |
+| `/rules`, `/faq` | Owner-editable text |
+| `/banned` | Ban or warning, reason, expiry and appeal form |
+| `/admin` | Staff area |
+| `/install` | Setup, disabled once finished |
 
-An unknown board, thread or page number shows the same "not found" message.
+Pages are built on the server and work without JavaScript. Where the host cannot
+rewrite addresses, an `index.php?/...` form works instead.
 
 ## Visitor features
 
 **Posting**
-- Name, options, subject, comment, file, spoiler flag, deletion password.
-- Floating, draggable quick reply, opened by clicking a post number.
-- Clicking a post number inserts `>>N`.
-- Drag and drop or paste a file; preview before posting.
-- Character counter; the draft survives a reload; clear error messages.
+- Name, options, subject, comment, file, spoiler, deletion password, CAPTCHA.
+- Floating quick reply, quote on clicking a post number, drag, drop and paste,
+  character counter, saved drafts, clear errors.
 - A new thread needs a file. A reply needs a comment or a file.
-- `sage` in options replies without bumping.
-- `name#password` shows a tripcode. The demo version is **not secure**; real
-  tripcodes must be made by the server. The password is never stored or displayed.
-- Delete your own post or just its file; report a post.
+- `sage` replies without bumping.
+- `name#password` gives a classic tripcode; `name##password` gives a secure one
+  using a secret held on the server. Staff can post with a role badge.
+- Optional per-thread poster IDs.
+- Delete your own post or file. Report a post with a reason.
 
-**Text**
-- Greentext, `>>123`, `>>>/board/`, `>>>/board/123`, `[spoiler]`, `[code]`, links.
-- Backlinks, hover previews, "(You)" and "(OP)" markers, struck-through dead links.
+**Text:** greentext, `>>123`, `>>>/board/`, `>>>/board/123`, `[spoiler]`,
+`[code]`, links, backlinks, previews, "(You)", "(OP)", dead links.
 
-**Reading**
-- Click to expand images, optional hover zoom, expand all.
-- Hide threads and posts, and undo it.
-- Thread watcher with unread counts.
-- Relative time shown on hover.
+**Reading:** expand images and video, hover zoom, hide threads and posts, thread
+watcher with unread counts, relative times, keyboard shortcuts.
 
-**Friendliness**
-- Themes: Peach (default for boards marked not safe for work), Blue (default for
-  the rest), and Dark. The front page uses Peach. A visitor's choice overrides
-  the default.
-- Settings panel with a plain description of each option.
-- Phone layout with no sideways scrolling and finger-sized controls.
-- Usable by keyboard, labelled form fields, readable contrast.
-- Helpful empty, loading and error states. A short list of keyboard shortcuts,
-  which never fire while typing.
+**Friendliness:** Peach (boards marked not safe for work, and the front page),
+Blue (other boards) and Dark themes; a settings panel in plain language; a phone
+layout; keyboard access; labelled fields; helpful empty and error states.
+
+## Board rules
+
+Each board has its own settings. Starting values:
+
+| Setting | Default |
+|---|---|
+| Threads per page / pages | 15 / 10 |
+| Bump limit / image limit | 300 / 150 |
+| Comment length | 2000 characters |
+| Wait between new threads / replies | 600 s / 60 s |
+| File size | 4 MB, lowered to the host's upload limit if smaller |
+| Archive kept for | 3 days |
+
+Also per board: title, category, description, not-safe-for-work flag, default
+name, forced anonymity, poster IDs, spoilers, video, CAPTCHA.
+
+Past the bump limit replies no longer bump; past the image limit files are refused.
+Threads pushed off the last page are archived, then deleted with their files.
+Sticky threads are exempt. The same file cannot be posted twice in one thread.
+
+## Files
+
+JPEG, PNG and GIF, plus WebP; WebM and MP4 when FFmpeg is available. Thumbnails
+are generated. Location and camera metadata is removed from still images.
+Animation is preserved.
+
+## Moderation
+
+| Role | Can |
+|---|---|
+| Janitor | Delete posts and files on assigned boards, handle reports, request bans |
+| Moderator | Also ban and warn, sticky, close, move threads, handle appeals, see addresses |
+| Admin | Also manage boards, staff, text, filters and settings |
+
+- Report queue, post search, delete all posts by one poster.
+- Bans by address or range, one board or all, timed or permanent, with warnings
+  and appeals.
+- Word filters (replace, reject or ban), banned file hashes, and a one-step
+  "remove and block this file".
+- A log of every staff action.
+- Poster addresses are visible only to Moderators and Admins and are erased from
+  posts after a set period (default 30 days). Bans keep what they need.
+
+## Security
+
+- Prepared database statements and escaped output everywhere.
+- Post text is turned into HTML by the server from an allowed set of markup only.
+- Forms that change data are protected against cross-site request forgery.
+- Staff passwords use PHP's password hashing; login attempts are limited.
+- Uploads are checked by content, limited in dimensions, renamed by the server,
+  and stored where scripts cannot run. SVG is refused.
+- Settings, database and secrets are kept outside the public folder, with deny
+  rules for hosts where that is impossible.
+- A built-in image CAPTCHA, honestly described as weak against determined bots,
+  with an option to plug in hCaptcha or Turnstile.
 
 ## How it fits together
 
 ```
-index/board/catalog/thread .html
-        |
-   js/config.js      site name, categories, boards, limits   <- template user edits
-   js/api.js         the only code that reads or writes posts <- developer replaces
-   js/demo-data.js   sample threads
-        |
-   js/format.js      post text -> safe DOM
-   js/render.js      posts, threads, catalog cards
-   js/features/*     quick reply, previews, hiding, watcher, settings
-   css/base.css, css/themes.css
+public/        entry point, stylesheets, scripts, uploads   <- web root
+src/
+  http/        routing, requests, sessions
+  board/       threads, posts, pruning, archive
+  post/        validation, text formatting, tripcodes
+  media/       upload checks, thumbnails
+  mod/         staff, reports, bans, filters, log
+  captcha/
+  db/          queries and schema upgrades
+templates/     pages
+data/          configuration and SQLite database   (private)
 ```
 
-Board lists, navigation and footers are drawn from `config.js`, so nothing is
-repeated by hand across pages.
+Scheduled jobs (pruning, expiry, erasing addresses) run during normal requests,
+with an optional cron command.
 
-### Data shapes
+A read-only JSON feed (`boards.json`, `{board}/catalog.json`,
+`{board}/thread/{n}.json`) drives auto-update and previews. It uses the same field
+names as 4chan's published API (`no`, `resto`, `time`, `name`, `trip`, `sub`,
+`com`, `tim`, `filename`, `ext`, `fsize`, `w`, `h`, `replies`, `images`, `sticky`,
+`closed`) so existing tools are easier to adapt. Private data never appears in it.
 
-- **Board:** `id, title, category, description, nsfw, defaultName, perPage,
-  maxPages, bumpLimit, imageLimit, maxFileBytes, maxCommentLength`
-- **Post:** `id, name, trip, subject, comment` (raw text), `time` (ms), `file`
-  (`null` or `name, url, thumbUrl, width, height, bytes, spoiler`)
-- **Thread:** `board, id, sticky, locked, lastBump, replyCount, imageCount,
-  posterCount, posts` (opening post first)
-- **Draft:** `name, options, subject, comment, file, spoiler, password`
+## Setup and sharing
 
-Post numbers count up per board.
+- Setup page: checks the server, creates the database and the first Admin, writes
+  the configuration and locks itself.
+- `README.md`: installing on shared hosting, Apache, nginx and Docker; backups;
+  upgrades; theming; and the owner's responsibilities for moderation and illegal
+  content.
+- A Docker setup for trying it locally.
+- MIT licence, original logo and sample content.
 
-### The server connection (`js/api.js`)
+## Build order
 
-Every function returns a Promise. A failure rejects with an Error whose message is
-safe to show the visitor.
+Each stage ends with something that runs.
 
-- `getHome()` returns `{popular, stats}`: `popular` is a list of threads carrying
-  only the opening post; `stats` is `{boards, threads, posts}`
-- `getIndex(board, page)` returns `{threads, page, totalPages}`; each thread
-  carries its opening post and latest replies
-- `getCatalog(board)` returns threads carrying only the opening post
-- `getThread(board, thread)` returns a Thread or `null`
-- `getPost(board, post)` returns `{threadId, post}` or `null`
-- `createThread(board, draft)` returns `{threadId, postId}`
-- `createReply(board, thread, draft)` returns `{postId}`
-- `deletePost(board, post, password, fileOnly)` returns nothing
-- `reportPost(board, post, reason)` returns nothing
+1. Install, boards, posting, images, reading pages.
+2. Staff area, reports, bans, filters, CAPTCHA, cooldowns.
+3. Browser features, catalog, archive, JSON feed, themes, video.
+4. Documentation, hardening pass, release packaging.
 
-### Demo behaviour
-
-- New posts are saved in the browser (`localStorage`) and are visible only there.
-  A visible "demo mode" notice says so, with a reset button.
-- Uploads: JPEG, PNG, GIF and WebP. Images are shrunk before saving, so animated
-  GIFs become still. When storage is full, the visitor is told and loses no draft.
-- The demo enforces file type and size, comment length, bump limit (later replies
-  do not bump), image limit (later files are refused), locked threads and removal
-  of threads past the last page (sticky threads are kept).
-- The demo keeps only a hash of each deletion password. Saved drafts and
-  remembered names drop everything from `#` onward in the name field.
-- Reports are accepted and discarded, and the message says so.
-- Auto-update picks up posts made in another tab, no more often than every 10
-  seconds.
-- If the browser blocks storage, pages still work and posts last until reload.
-
-## Sharing it
-
-- `README.md`: quick start, renaming and adding boards, changing themes, hosting
-  the static files, and connecting a server, including what the server must do
-  safely (validation, escaping, upload checks, tripcodes, rate limits, moderation).
-- MIT licence.
-- Original SVG logo and generated placeholder images.
+Nothing is fit for public use before stage 4 is finished.
 
 ## Checking it
 
-- Automated tests for text formatting (including hostile input) and demo posting
-  rules, using Node's built-in test runner. Node is needed only to run tests.
-- A browser pass over every page, opened from disk, at desktop and phone widths,
-  in all three themes.
+- Automated tests for formatting (including hostile input), posting rules,
+  tripcodes, upload checks, pruning and each role's permissions, on SQLite and
+  MySQL. PHPUnit is used for development only. PHP is not installed on this
+  machine, so tests run in Docker.
+- A browser pass over every page at desktop and phone widths in all themes.
+- A security review before release.
 
 ## Done when
 
-1. Opening `index.html` from disk, a visitor can browse boards, start a thread,
-   reply with an image, reload and still see it.
-2. Editing `js/config.js` alone renames the site and adds a board that works.
-3. Hostile text in any post field appears as plain text.
-4. Every page is comfortable to use on a phone.
+1. A fresh upload is installed through the setup page and an Admin creates a board
+   without editing files.
+2. Visitors can post, reply, upload, delete and report, with and without
+   JavaScript.
+3. Staff can act on a report and ban a poster, and the log shows it.
+4. Hostile text and disguised files are rendered harmless or refused.
+5. The tests pass on both databases.
 
 ## Left to the builder
 
-Exact colours and spacing, sample board names and text, shortcut keys, and how
-files under `js/features/` are split.
+Database schema, class design, exact colours and spacing, sample content and
+shortcut keys.

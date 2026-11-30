@@ -1,0 +1,12 @@
+# Try Channel locally:  docker compose up --build   then open http://localhost:8137
+services:
+  channel:
+    build: .
+    ports:
+      - "127.0.0.1:8137:80"
+    volumes:
+      - data:/var/www/channel/data
+      - uploads:/var/www/channel/public/uploads
+volumes:
+  data:
+  uploads:

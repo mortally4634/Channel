@@ -1,0 +1,7 @@
+references
+docs
+data/*
+!data/.htaccess
+public/uploads/*
+!public/uploads/.htaccess
+.git
