@@ -4,7 +4,7 @@ declare(strict_types=1);
 /** Thin PDO wrapper. Works with SQLite and MySQL/MariaDB. */
 final class Db
 {
-    public const TABLES = ['boards', 'threads', 'posts', 'bans', 'reports', 'staff', 'modlog', 'filters', 'banned_hashes', 'settings', 'logins'];
+    public const TABLES = ['boards', 'threads', 'posts', 'bans', 'reports', 'staff', 'modlog', 'filters', 'banned_hashes', 'settings', 'logins', 'moves'];
 
     private PDO $pdo;
     private bool $sqlite;
@@ -78,7 +78,8 @@ final class Db
                 time INTEGER NOT NULL, ip VARCHAR(45) NOT NULL, delpass VARCHAR(255) NOT NULL, poster_id VARCHAR(8) NOT NULL,
                 filename VARCHAR(200) NOT NULL, tim VARCHAR(20) NOT NULL, ext VARCHAR(6) NOT NULL, fsize INTEGER NOT NULL,
                 w INTEGER NOT NULL, h INTEGER NOT NULL, tn_w INTEGER NOT NULL, tn_h INTEGER NOT NULL,
-                filehash VARCHAR(64) NOT NULL, spoiler INTEGER NOT NULL, filedeleted INTEGER NOT NULL, PRIMARY KEY (board, no)',
+                filehash VARCHAR(64) NOT NULL, spoiler INTEGER NOT NULL, filedeleted INTEGER NOT NULL,
+                country VARCHAR(2) NOT NULL DEFAULT \'\', PRIMARY KEY (board, no)',
             'bans' => "id $id, ip VARCHAR(50) NOT NULL, board VARCHAR(10), reason TEXT NOT NULL, created INTEGER NOT NULL,
                 expires INTEGER, staff VARCHAR(40) NOT NULL, warning INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0, appeal TEXT",
             'reports' => "id $id, board VARCHAR(10) NOT NULL, no INTEGER NOT NULL, reason VARCHAR(200) NOT NULL,
@@ -90,9 +91,17 @@ final class Db
             'banned_hashes' => 'filehash VARCHAR(64) PRIMARY KEY, added INTEGER NOT NULL',
             'settings' => 'name VARCHAR(40) PRIMARY KEY, value TEXT NOT NULL',
             'logins' => 'ip VARCHAR(45) NOT NULL, time INTEGER NOT NULL',
+            'moves' => 'board VARCHAR(10) NOT NULL, no INTEGER NOT NULL, new_board VARCHAR(10) NOT NULL, new_no INTEGER NOT NULL,
+                PRIMARY KEY (board, no)',
         ];
         foreach ($tables as $name => $columns) {
             $this->pdo->exec("CREATE TABLE IF NOT EXISTS $name ($columns)$suffix");
+        }
+        // Columns added since 1.0.0. Adding one that exists fails harmlessly.
+        try {
+            $this->pdo->exec("ALTER TABLE posts ADD COLUMN country VARCHAR(2) NOT NULL DEFAULT ''");
+        } catch (PDOException) {
+            // Already there.
         }
         foreach (['posts_thread ON posts (board, thread)', 'posts_ip ON posts (ip)', 'posts_hash ON posts (board, thread, filehash)'] as $index) {
             try {

@@ -50,7 +50,12 @@ hr.abovePostForm { width: 90%; }
 .navLinks { font-size: 10pt; }
 .threadStats { float: right; margin-right: 8px; }
 .blotter { width: 468px; max-width: 100%; margin: auto; font-size: 11px; }
-.footer { text-align: center; margin: 16px 0; font-size: 11px; }
+.footer { text-align: center; margin: 16px 0; font-size: 11px; clear: both; }
+.languages { margin: 4px 0; }
+.credit { display: block; }
+.footer a { text-decoration: underline; }
+.flagIcon { vertical-align: -1px; box-shadow: 0 0 1px rgba(0,0,0,.6); }
+.captchaWidget { min-height: 66px; max-width: 100%; overflow: auto; }
 .closedNotice { text-align: center; color: var(--subject); font-weight: bold; font-size: 22px; margin: 10px; }
 
 /* Post form */

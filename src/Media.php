@@ -23,25 +23,25 @@ final class Media
     {
         $size = (int) filesize($path);
         if ($size > $board['max_file']) {
-            throw new UserError('File is too large. The limit is ' . self::size($board['max_file']) . '.');
+            throw new UserError(__('File is too large. The limit is {size}.', ['size' => self::size($board['max_file'])]));
         }
         $mime = (new finfo(FILEINFO_MIME_TYPE))->file($path);
         $ext = self::TYPES[$mime] ?? null;
         $video = $ext === '.webm' || $ext === '.mp4';
         if ($ext === null || ($video && !($board['video'] && self::hasFfmpeg()))) {
-            throw new UserError('That file type is not supported.');
+            throw new UserError(__('That file type is not supported.'));
         }
         if ($video) {
             [$w, $h] = $this->probe($path, $ext);
         } else {
             $info = @getimagesize($path);
             if ($info === false || image_type_to_mime_type($info[2]) !== $mime) {
-                throw new UserError('That file type is not supported, or the file is damaged.');
+                throw new UserError(__('That file type is not supported, or the file is damaged.'));
             }
             [$w, $h] = $info;
         }
         if ($w < 1 || $h < 1 || $w > self::MAX_SIDE || $h > self::MAX_SIDE || $w * $h > self::MAX_PIXELS) {
-            throw new UserError('Image dimensions are too large.');
+            throw new UserError(__('Image dimensions are too large.'));
         }
         $base = pathinfo(str_replace('\\', '/', $name), PATHINFO_FILENAME);
         $base = mb_check_encoding($base, 'UTF-8') ? preg_replace('/[\x00-\x1F\x7F\/\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $base) : '';
@@ -95,7 +95,7 @@ final class Media
                 $ok = self::exec(['ffmpeg', '-v', 'error', '-y', '-protocol_whitelist', 'file', '-f', $format, '-i', $source,
                     '-map', '0:v:0', '-map', '0:a:0?', '-map_metadata', '-1', '-c', 'copy', $target]);
                 if ($ok === null) {
-                    throw new UserError('That video could not be processed.');
+                    throw new UserError(__('That video could not be processed.'));
                 }
                 $frame = "$dir/{$tim}f.png";
                 self::exec(['ffmpeg', '-v', 'error', '-y', '-i', $target, '-frames:v', '1', $frame]);
@@ -119,7 +119,7 @@ final class Media
     {
         $image = @$function($path);
         if ($image === false) {
-            throw new UserError('That image is damaged and could not be read.');
+            throw new UserError(__('That image is damaged and could not be read.'));
         }
         return $image;
     }
@@ -151,7 +151,7 @@ final class Media
             '-show_entries', 'stream=width,height', '-of', 'json', $path]);
         $stream = json_decode((string) $json, true)['streams'][0] ?? null;
         if (!$stream) {
-            throw new UserError('That video could not be read.');
+            throw new UserError(__('That video could not be read.'));
         }
         return [(int) $stream['width'], (int) $stream['height']];
     }

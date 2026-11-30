@@ -15,7 +15,7 @@ final class Posting
      * @param ?array $file ['path' => temporary file, 'name' => original name]
      * @return array{0: int, 1: int} thread number and post number
      */
-    public function create(string $boardId, ?int $thread, array $input, ?array $file, string $ip, ?array $staff): array
+    public function create(string $boardId, ?int $thread, array $input, ?array $file, string $ip, ?array $staff, string $country = ''): array
     {
         $board = $this->app->boards->require($boardId);
         $isStaff = $this->app->mod->can($staff, 'delete', $boardId);
@@ -25,12 +25,12 @@ final class Posting
         $row = null;
         if ($thread !== null) {
             $row = $db->one('SELECT * FROM threads WHERE board = ? AND no = ?', [$boardId, $thread])
-                ?? throw new UserError('That thread does not exist.', 404);
+                ?? throw new UserError(__('That thread does not exist.'), 404);
             if ($row['archived_at'] !== null) {
-                throw new UserError('This thread is archived.', 403);
+                throw new UserError(__('This thread is archived.'), 403);
             }
             if ($row['closed'] && !$isStaff) {
-                throw new UserError('This thread is closed.', 403);
+                throw new UserError(__('This thread is closed.'), 403);
             }
         }
 
@@ -43,16 +43,16 @@ final class Posting
             $comment = '';
         }
         if (mb_strlen($comment) > $board['max_comment']) {
-            throw new UserError("Comment is too long. The limit is {$board['max_comment']} characters.");
+            throw new UserError(__('Comment is too long. The limit is {n} characters.', ['n' => $board['max_comment']]));
         }
         if (substr_count($comment, "\n") >= self::MAX_LINES) {
-            throw new UserError('Comment has too many lines.');
+            throw new UserError(__('Comment has too many lines.'));
         }
         if ($thread === null && $file === null) {
-            throw new UserError('A new thread needs a file.');
+            throw new UserError(__('A new thread needs a file.'));
         }
         if ($comment === '' && $file === null) {
-            throw new UserError('A reply needs a comment or a file.');
+            throw new UserError(__('A reply needs a comment or a file.'));
         }
 
         [$name, $trip] = $board['forced_anon'] ? ['', ''] : Trip::parse($line('name'), $this->app->config['secret']);
@@ -71,17 +71,20 @@ final class Posting
         if ($file !== null) {
             $media = $this->app->media->inspect($file['path'], $file['name'], $board);
             if ($db->one('SELECT filehash FROM banned_hashes WHERE filehash = ?', [$media['hash']])) {
-                throw new UserError('That file is not allowed here.', 403);
+                throw new UserError(__('That file is not allowed here.'), 403);
             }
             if ($row !== null) {
                 if ($row['images'] >= $board['image_limit']) {
-                    throw new UserError('This thread has reached the image limit.');
+                    throw new UserError(__('This thread has reached the image limit.'));
                 }
                 if ($db->one('SELECT no FROM posts WHERE board = ? AND thread = ? AND filehash = ? AND filedeleted = 0', [$boardId, $thread, $media['hash']])) {
-                    throw new UserError('Duplicate file: it has already been posted in this thread.');
+                    throw new UserError(__('Duplicate file: it has already been posted in this thread.'));
                 }
             }
         }
+
+        // The country comes from the server (a trusted proxy header or the database), never from the form.
+        $country = $board['flags'] ? (Geo::code($country) ?: $this->app->geo->lookup($ip)) : '';
 
         $password = $field('password');
         $delpass = $password === '' ? '' : password_hash($password, PASSWORD_DEFAULT);
@@ -98,7 +101,7 @@ final class Posting
         }
 
         try {
-            $result = $db->transaction(function () use ($db, $board, $boardId, $thread, $row, $name, $trip, $capcode, $subject, $comment, $ip, $delpass, $stored, $sage) {
+            $result = $db->transaction(function () use ($db, $board, $boardId, $thread, $row, $name, $trip, $capcode, $subject, $comment, $ip, $delpass, $stored, $sage, $country) {
                 $db->run('UPDATE boards SET next_no = next_no + 1 WHERE id = ?', [$boardId]);
                 $no = (int) $db->one('SELECT next_no FROM boards WHERE id = ?', [$boardId])['next_no'];
                 $opening = $thread ?? $no;
@@ -108,7 +111,7 @@ final class Posting
                 $values = [
                     'board' => $boardId, 'no' => $no, 'thread' => $opening, 'name' => $name, 'trip' => $trip, 'capcode' => $capcode,
                     'subject' => $subject, 'comment' => $comment, 'time' => time(), 'ip' => $ip, 'delpass' => $delpass,
-                    'poster_id' => $posterId, 'filedeleted' => 0,
+                    'poster_id' => $posterId, 'filedeleted' => 0, 'country' => $country,
                 ] + $stored;
                 $columns = implode(', ', array_keys($values));
                 $marks = implode(', ', array_fill(0, count($values), '?'));
@@ -145,19 +148,19 @@ final class Posting
         $compare = $opening ? '=' : '<>';
         $last = $this->app->db->one("SELECT MAX(time) AS t FROM posts WHERE board = ? AND ip = ? AND no $compare thread", [$board['id'], $ip])['t'];
         if ($last !== null && ($left = (int) $last + $wait - time()) > 0) {
-            throw new UserError("Please wait $left more seconds before posting again.", 429);
+            throw new UserError(__('Please wait {n} more seconds before posting again.', ['n' => $left]), 429);
         }
     }
 
     public function deleteOwn(string $board, int $no, string $password, bool $fileOnly): void
     {
-        $post = $this->app->boards->post($board, $no) ?? throw new UserError('That post does not exist.', 404);
+        $post = $this->app->boards->post($board, $no) ?? throw new UserError(__('That post does not exist.'), 404);
         if ($password === '' || $post['delpass'] === '' || !password_verify($password, $post['delpass'])) {
-            throw new UserError('Wrong password.', 403);
+            throw new UserError(__('Wrong password.'), 403);
         }
         $thread = $this->app->db->one('SELECT archived_at FROM threads WHERE board = ? AND no = ?', [$board, $post['thread']]);
         if ($thread['archived_at'] !== null) {
-            throw new UserError('This thread is archived.', 403);
+            throw new UserError(__('This thread is archived.'), 403);
         }
         $this->app->boards->deletePost($board, $no, $fileOnly);
     }

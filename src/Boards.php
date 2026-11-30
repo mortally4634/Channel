@@ -6,12 +6,12 @@ final class Boards
 {
     public const DEFAULTS = [
         'description' => '', 'nsfw' => false, 'default_name' => 'Anonymous', 'forced_anon' => false,
-        'poster_ids' => false, 'spoilers' => true, 'video' => false, 'captcha' => true,
+        'poster_ids' => false, 'spoilers' => true, 'video' => false, 'captcha' => true, 'flags' => false,
         'per_page' => 15, 'pages' => 10, 'bump_limit' => 300, 'image_limit' => 150, 'max_comment' => 2000,
         'thread_cooldown' => 600, 'reply_cooldown' => 60, 'max_file' => 4194304, 'archive_days' => 3,
     ];
 
-    private const RESERVED = ['admin', 'install', 'rules', 'faq', 'banned', 'post', 'delete', 'report', 'captcha', 'css', 'js', 'img', 'uploads'];
+    private const RESERVED = ['admin', 'install', 'rules', 'faq', 'banned', 'post', 'delete', 'report', 'captcha', 'language', 'css', 'js', 'img', 'uploads'];
 
     private array $postCache = [];
 
@@ -22,11 +22,11 @@ final class Boards
     public function save(string $id, array $info, array $settings = []): void
     {
         if (!preg_match('/^[a-z0-9]{1,10}$/', $id) || in_array($id, self::RESERVED, true)) {
-            throw new UserError('Board addresses are 1 to 10 lowercase letters or digits and must not be a reserved word.');
+            throw new UserError(__('Board addresses are 1 to 10 lowercase letters or digits and must not be a reserved word.'));
         }
         $title = mb_substr(trim($info['title'] ?? ''), 0, 100);
         if ($title === '') {
-            throw new UserError('A board needs a title.');
+            throw new UserError(__('A board needs a title.'));
         }
         $category = mb_substr(trim($info['category'] ?? ''), 0, 100) ?: 'Other';
         $clean = [];
@@ -68,7 +68,7 @@ final class Boards
 
     public function require(string $id): array
     {
-        return $this->get($id) ?? throw new UserError('That board does not exist.', 404);
+        return $this->get($id) ?? throw new UserError(__('That board does not exist.'), 404);
     }
 
     public function all(): array
@@ -127,7 +127,7 @@ final class Boards
         $count = (int) $this->app->db->one('SELECT COUNT(*) AS c FROM threads WHERE board = ? AND archived_at IS NULL', [$board['id']])['c'];
         $pages = max(1, min($board['pages'], (int) ceil($count / $board['per_page'])));
         if ($page < 1 || $page > $pages) {
-            throw new UserError('That page does not exist.', 404);
+            throw new UserError(__('That page does not exist.'), 404);
         }
         $threads = $this->listing('t.board = ? AND t.archived_at IS NULL', [$board['id']], 't.sticky DESC, t.bumped DESC',
             $board['per_page'], ($page - 1) * $board['per_page']);
@@ -173,7 +173,100 @@ final class Boards
         }
         $this->postCache["$board/$no"] ??= $this->post($board, $no)['thread'] ?? 0;
         $thread = $this->postCache["$board/$no"];
-        return $thread ? $this->app->url("$board/thread/$thread") . "#p$no" : null;
+        if ($thread) {
+            return $this->app->url("$board/thread/$thread") . "#p$no";
+        }
+        $moved = $this->movedTo($board, $no);
+        return $moved ? $this->link(...$moved) : null;
+    }
+
+    /** Where a moved post lives now, as [board, number]. */
+    public function movedTo(string $board, int $no): ?array
+    {
+        $row = $this->app->db->one('SELECT new_board, new_no FROM moves WHERE board = ? AND no = ?', [$board, $no]);
+        return $row ? [$row['new_board'], (int) $row['new_no']] : null;
+    }
+
+    /**
+     * Moves a thread to another board. Posts get new numbers there; quote links inside
+     * the thread are rewritten and old addresses forward to the new ones.
+     */
+    public function move(string $from, int $no, string $to): int
+    {
+        $target = $this->require($to);
+        if ($from === $to) {
+            throw new UserError(__('Choose a different board.'));
+        }
+        $thread = $this->thread($from, $no) ?? throw new UserError(__('That thread does not exist.'), 404);
+        $db = $this->app->db;
+        $dir = $this->app->config['uploads'] . "/$to";
+        if (!is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) {
+            throw new RuntimeException("Cannot create $dir");
+        }
+        $copied = [];
+        $originals = [];
+        try {
+            $new = $db->transaction(function () use ($db, $from, $no, $to, $thread, &$copied, &$originals) {
+                $count = count($thread['posts']);
+                $db->run('UPDATE boards SET next_no = next_no + ? WHERE id = ?', [$count, $to]);
+                $first = (int) $db->one('SELECT next_no FROM boards WHERE id = ?', [$to])['next_no'] - $count + 1;
+                $map = [];
+                foreach ($thread['posts'] as $i => $post) {
+                    $map[$post['no']] = $first + $i;
+                }
+                foreach ($thread['posts'] as $post) {
+                    if ($post['tim'] !== '' && !$post['filedeleted']) {
+                        foreach ([[$this->filePath($from, $post), $this->filePath($to, $post)], [$this->thumbPath($from, $post), $this->thumbPath($to, $post)]] as [$old, $copy]) {
+                            if (is_file($old)) {
+                                if (!copy($old, $copy)) {
+                                    throw new RuntimeException("Cannot copy $old");
+                                }
+                                $copied[] = $copy;
+                                $originals[] = $old;
+                            }
+                        }
+                    }
+                    $comment = $this->renumber($post['comment'], $from, $map);
+                    $db->run('UPDATE posts SET board = ?, no = ?, thread = ?, comment = ? WHERE board = ? AND no = ?',
+                        [$to, $map[$post['no']], $first, $comment, $from, $post['no']]);
+                    $db->run('UPDATE reports SET board = ?, no = ? WHERE board = ? AND no = ?', [$to, $map[$post['no']], $from, $post['no']]);
+                    $db->run('UPDATE moves SET new_board = ?, new_no = ? WHERE new_board = ? AND new_no = ?', [$to, $map[$post['no']], $from, $post['no']]);
+                    $db->run('INSERT INTO moves (board, no, new_board, new_no) VALUES (?, ?, ?, ?)', [$from, $post['no'], $to, $map[$post['no']]]);
+                }
+                $db->run('UPDATE threads SET board = ?, no = ?, bumped = ?, modified = ? WHERE board = ? AND no = ?',
+                    [$to, $first, $map[$thread['bumped']] ?? $first, time(), $from, $no]);
+                return $first;
+            });
+        } catch (Throwable $e) {
+            array_map('unlink', $copied);
+            throw $e;
+        }
+        array_map('unlink', $originals);
+        $this->postCache = [];
+        $this->prune($target);
+        return $new;
+    }
+
+    /** Rewrites quote links, outside code blocks, for a post leaving board $from. */
+    private function renumber(string $comment, string $from, array $map): string
+    {
+        $parts = preg_split('~(\[code\].*?\[/code\])~s', $comment, -1, PREG_SPLIT_DELIM_CAPTURE);
+        foreach ($parts as $i => &$part) {
+            if ($i % 2) {
+                continue;
+            }
+            $part = preg_replace_callback('~>>>/([a-z0-9]{1,10})/(\d{1,12})|(?<!>)>>(\d{1,12})~', function (array $m) use ($from, $map) {
+                if (isset($m[3])) {
+                    $old = (int) $m[3];
+                    if (isset($map[$old])) {
+                        return '>>' . $map[$old];
+                    }
+                    return $this->post($from, $old) ? ">>>/$from/$old" : $m[0];
+                }
+                return $m[1] === $from && isset($map[(int) $m[2]]) ? '>>' . $map[(int) $m[2]] : $m[0];
+            }, $part);
+        }
+        return implode('', $parts);
     }
 
     public function filePath(string $board, array $post): string
@@ -201,7 +294,7 @@ final class Boards
     public function setFlag(string $board, int $no, string $flag, bool $on): void
     {
         if (!in_array($flag, ['sticky', 'closed'], true)) {
-            throw new UserError('Unknown thread option.');
+            throw new UserError(__('Unknown thread option.'));
         }
         $this->app->db->run("UPDATE threads SET $flag = ?, modified = ? WHERE board = ? AND no = ?", [(int) $on, time(), $board, $no]);
     }
@@ -209,12 +302,12 @@ final class Boards
     /** Deletes a post (or only its file). Deleting an opening post deletes the whole thread. */
     public function deletePost(string $board, int $no, bool $fileOnly): void
     {
-        $post = $this->post($board, $no) ?? throw new UserError('That post does not exist.', 404);
+        $post = $this->post($board, $no) ?? throw new UserError(__('That post does not exist.'), 404);
         $this->postCache = [];
         $db = $this->app->db;
         if ($fileOnly) {
             if ($post['ext'] === '' || $post['filedeleted']) {
-                throw new UserError('That post has no file.');
+                throw new UserError(__('That post has no file.'));
             }
             $this->unlinkFiles($board, $post);
             $db->run('UPDATE posts SET filedeleted = 1 WHERE board = ? AND no = ?', [$board, $no]);

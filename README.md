@@ -13,7 +13,12 @@ MySQL, no framework, no packages to install and no build step.
   post hiding, thread watcher, auto-update, keyboard shortcuts
 - Peach, Blue, Grey and Dark themes, and a phone layout
 - Janitor, Moderator and Admin roles, reports, bans and range bans, warnings,
-  appeals, word filters, file blocking and an action log
+  appeals, word filters, file blocking, post search, thread moving and an action
+  log
+- Country flags
+- English, Spanish, French and German
+- Built-in verification code, Cloudflare Turnstile, hCaptcha, reCAPTCHA, or your own
+- Importers for vichan, Tinyboard and TinyIB
 - Read-only JSON feed
 
 Pages work without JavaScript.
@@ -49,6 +54,59 @@ post has a **Mod** link.
 
 To run expiry on a quiet site, add a cron job: `php /path/to/cron.php`.
 
+## Country flags
+
+1. Put a MaxMind-format country database at `data/geoip.mmdb`. Free ones are
+   MaxMind GeoLite2 Country (account needed) and DB-IP IP to Country Lite
+   (attribution required). Check the licence of the one you pick, and update it
+   regularly.
+2. Under **Manage > Boards**, turn on **Show country flags** for each board.
+
+With Docker: `docker compose cp country.mmdb channel:/var/www/channel/data/geoip.mmdb`
+
+Behind Cloudflare or a similar proxy you can instead name its country header under
+**Manage > Settings**. Do this only if every visitor comes through the proxy.
+Flags are saved when a post is made. Private and local addresses have none.
+
+## Verification services
+
+Choose one under **Manage > Settings** and enter its keys. Turn verification on or
+off per board under **Boards**. To add another service see `captcha/README.md`.
+
+## Languages
+
+Visitors pick a language in the footer; the default is set under **Manage >
+Settings**. To add one, copy `lang/es.php` to `lang/<code>.php` and translate the
+right-hand side. Keep `{placeholders}` as they are. The shipped translations have
+not been reviewed by native speakers. Board names and the text you write are not
+translated.
+
+## Importing from another engine
+
+Import one board at a time into a new or empty board. Back up first. Post numbers,
+files, tripcodes, sticky and closed state are kept. Deletion passwords, bans,
+staff accounts and all but the first file of a post are not.
+
+```sh
+# vichan or Tinyboard
+IMPORT_DB_PASSWORD=secret php import.php vichan \
+  --source="mysql:host=localhost;dbname=vichan;charset=utf8mb4" --user=vichan \
+  --files=/var/www/vichan --board=b
+
+# TinyIB using SQLite
+php import.php tinyib --source=sqlite:/var/www/tinyib/tinyib.db \
+  --files=/var/www/tinyib --board=b --table=b_posts
+```
+
+With Docker, copy the old files in with `docker compose cp`, then run the command
+with `docker compose exec -u www-data channel php import.php ...`. TinyIB's flat
+file mode is not supported.
+
+## Versions
+
+The version is `App::VERSION` in `src/App.php` and goes up by 0.0.1 with every
+change. It is shown in the footer. Database changes are applied automatically.
+
 ## Security
 
 - Use HTTPS.
@@ -70,8 +128,9 @@ report illegal material to the authorities before you open to the public.
 ## Backups and upgrades
 
 Back up `data/` (settings and the SQLite database; or dump MySQL) and
-`public/uploads/`. To upgrade, replace `src/` and `public/` but keep
-`data/` and `public/uploads/`.
+`public/uploads/`. To upgrade, replace `src/`, `public/` and `lang/` but keep
+`data/`, `public/uploads/` and your files in `captcha/`. With Docker run
+`docker compose up --build -d`.
 
 ## Banners
 
@@ -96,12 +155,13 @@ Tests in Docker: `docker compose exec channel php tests/run.php`
 
 ## Not included
 
-Country flags, paid passes, advertising, importing from other engines,
-translations, moving threads between boards, staff post search, third-party
-CAPTCHA services.
+Paid passes, advertising, drawing tools and maths notation.
 
 ## Licence
 
 GNU General Public License v3. See `LICENSE`.
+
+Flag artwork and country names are from [flag-icons](https://github.com/lipis/flag-icons)
+(MIT, see `public/img/flags/LICENSE`).
 
 Channel is an independent project and is not affiliated with any other imageboard.

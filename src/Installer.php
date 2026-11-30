@@ -35,7 +35,7 @@ final class Installer
                 $error = $e->getMessage();
                 http_response_code($e->status);
             } catch (PDOException $e) {
-                $error = 'Could not use that database: ' . $e->getMessage();
+                $error = __('Could not use that database:') . ' ' . $e->getMessage();
                 http_response_code(400);
             }
         }
@@ -46,22 +46,22 @@ final class Installer
     {
         $problems = [];
         if (PHP_VERSION_ID < 80200) {
-            $problems[] = 'PHP 8.2 or newer is needed.';
+            $problems[] = __('PHP 8.2 or newer is needed.');
         }
         foreach (['pdo', 'gd', 'mbstring', 'fileinfo'] as $extension) {
             if (!extension_loaded($extension)) {
-                $problems[] = "The PHP extension \"$extension\" is missing.";
+                $problems[] = __('The PHP extension {name} is missing.', ['name' => $extension]);
             }
         }
         if (!extension_loaded('pdo_sqlite') && !extension_loaded('pdo_mysql')) {
-            $problems[] = 'A database driver is missing: pdo_sqlite or pdo_mysql.';
+            $problems[] = __('A database driver is missing: pdo_sqlite or pdo_mysql.');
         }
         foreach ([$data, $uploads] as $dir) {
             if (!is_dir($dir)) {
                 @mkdir($dir, 0755, true);
             }
             if (!is_writable($dir)) {
-                $problems[] = "The folder $dir must be writable by the web server.";
+                $problems[] = __('The folder {name} must be writable by the web server.', ['name' => $dir]);
             }
         }
         return $problems;
@@ -71,13 +71,13 @@ final class Installer
     {
         $get = fn (string $key): string => is_string($_POST[$key] ?? null) ? trim($_POST[$key]) : '';
         if (!hash_equals(trim((string) file_get_contents($keyFile)), $get('key'))) {
-            throw new UserError('The setup key is wrong. Open data/setup-key.txt and copy it.', 403);
+            throw new UserError(__('The setup key is wrong. Open data/setup-key.txt and copy it.'), 403);
         }
         $config = ['secret' => bin2hex(random_bytes(32)), 'rewrite' => $this->rewrite, 'ip_days' => 30];
         if ($get('database') === 'mysql') {
             foreach (['db_host', 'db_name'] as $key) {
                 if (!preg_match('/^[A-Za-z0-9_.:-]+$/', $get($key))) {
-                    throw new UserError('Enter the database host and name.');
+                    throw new UserError(__('Enter the database host and name.'));
                 }
             }
             $config['dsn'] = "mysql:host={$get('db_host')};dbname={$get('db_name')};charset=utf8mb4";
@@ -91,6 +91,7 @@ final class Installer
         $app = new App($db, $config + ['uploads' => $uploads]);
         $app->mod->saveStaff($get('username'), (string) ($_POST['password'] ?? ''), 'admin', '*');
         $app->setSetting('site', mb_substr($get('site'), 0, 60) ?: 'Channel');
+        $app->setSetting('language', Lang::current());
         if ($get('samples') !== '') {
             foreach (self::SAMPLES as [$id, $title, $category, $settings]) {
                 $app->boards->save($id, ['title' => $title, 'category' => $category], $settings);
@@ -98,7 +99,7 @@ final class Installer
         }
         $written = file_put_contents("$data/config.php", "<?php\nreturn " . var_export($config, true) . ";\n", LOCK_EX);
         if ($written === false) {
-            throw new UserError('Could not write data/config.php.', 500);
+            throw new UserError(__('Could not write data/config.php.'), 500);
         }
         unlink($keyFile);
     }
@@ -108,10 +109,11 @@ final class Installer
         $e = Format::e(...);
         $value = fn (string $key, string $default = '') => $e(is_string($_POST[$key] ?? null) ? $_POST[$key] : $default);
         $css = $e($this->base . 'css/channel.css');
-        echo "<!doctype html><html lang=\"en\" data-theme=\"peach\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">";
-        echo "<title>Set up Channel</title><link rel=\"stylesheet\" href=\"$css\"><body class=\"plain\"><div class=\"box narrow\"><h2>Set up Channel</h2><div class=\"boxcontent\">";
+        $title = $e(__('Set up Channel'));
+        echo '<!doctype html><html lang="' . Lang::current() . '" data-theme="peach"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">';
+        echo "<title>$title</title><link rel=\"stylesheet\" href=\"$css\"><body class=\"plain\"><div class=\"box narrow\"><h2>$title</h2><div class=\"boxcontent\">";
         if ($problems) {
-            echo '<p>Fix these first, then reload this page:</p><ul>';
+            echo '<p>' . $e(__('Fix these first, then reload this page:')) . '</p><ul>';
             foreach ($problems as $problem) {
                 echo '<li>' . $e($problem) . '</li>';
             }
@@ -122,18 +124,19 @@ final class Installer
             echo '<p class="error" role="alert">' . $e($error) . '</p>';
         }
         $action = $e($this->base . ($this->rewrite ? 'install' : 'index.php?/install'));
-        echo "<form method=\"post\" action=\"$action\" class=\"stack\">
-            <label>Setup key <input name=\"key\" required autocomplete=\"off\"><small>Open the file data/setup-key.txt on your server and paste what is inside.</small></label>
-            <label>Site name <input name=\"site\" value=\"{$value('site', 'Channel')}\" maxlength=\"60\"></label>
-            <label>Admin username <input name=\"username\" value=\"{$value('username', 'admin')}\" required></label>
-            <label>Admin password <input name=\"password\" type=\"password\" minlength=\"10\" required autocomplete=\"new-password\"><small>At least 10 characters.</small></label>
-            <label>Database <select name=\"database\"><option value=\"sqlite\">SQLite (nothing to set up)</option><option value=\"mysql\">MySQL or MariaDB</option></select></label>
-            <fieldset><legend>Only for MySQL</legend>
-            <label>Host <input name=\"db_host\" value=\"{$value('db_host', 'localhost')}\"></label>
-            <label>Database name <input name=\"db_name\" value=\"{$value('db_name')}\"></label>
-            <label>User <input name=\"db_user\" value=\"{$value('db_user')}\"></label>
-            <label>Password <input name=\"db_password\" type=\"password\"></label></fieldset>
-            <label class=\"check\"><input type=\"checkbox\" name=\"samples\" value=\"1\" checked> Create some starter boards</label>
-            <button>Install</button></form></div></div>";
+        $field = fn (string $label, string $input, string $help = '') => "<label>$label $input" . ($help !== '' ? "<small>$help</small>" : '') . '</label>';
+        echo "<form method=\"post\" action=\"$action\" class=\"stack\">"
+            . $field($e(__('Setup key')), '<input name="key" required autocomplete="off">', $e(__('Open the file data/setup-key.txt on your server and paste what is inside.')))
+            . $field($e(__('Site name')), "<input name=\"site\" value=\"{$value('site', 'Channel')}\" maxlength=\"60\">")
+            . $field($e(__('Admin username')), "<input name=\"username\" value=\"{$value('username', 'admin')}\" required>")
+            . $field($e(__('Admin password')), '<input name="password" type="password" minlength="10" required autocomplete="new-password">', $e(__('At least 10 characters.')))
+            . $field($e(__('Database')), '<select name="database"><option value="sqlite">' . $e(__('SQLite (nothing to set up)')) . '</option><option value="mysql">MySQL / MariaDB</option></select>')
+            . '<fieldset><legend>' . $e(__('Only for MySQL')) . '</legend>'
+            . $field($e(__('Host')), "<input name=\"db_host\" value=\"{$value('db_host', 'localhost')}\">")
+            . $field($e(__('Database name')), "<input name=\"db_name\" value=\"{$value('db_name')}\">")
+            . $field($e(__('User')), "<input name=\"db_user\" value=\"{$value('db_user')}\">")
+            . $field($e(__('Password')), '<input name="db_password" type="password">')
+            . '</fieldset><label class="check"><input type="checkbox" name="samples" value="1" checked> ' . $e(__('Create some starter boards')) . '</label>'
+            . '<button>' . $e(__('Install')) . '</button></form></div></div>';
     }
 }

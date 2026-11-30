@@ -7,10 +7,11 @@ require __DIR__ . '/helpers.php';
 
 $root = sys_get_temp_dir() . '/channel-web-' . bin2hex(random_bytes(5));
 mkdir($root);
-foreach (['src', 'public'] as $dir) {
+foreach (['src', 'public', 'lang', 'captcha'] as $dir) {
     exec('cp -r ' . escapeshellarg(__DIR__ . "/../$dir") . ' ' . escapeshellarg("$root/$dir"), result_code: $code);
 }
 exec('rm -rf ' . escapeshellarg("$root/public/uploads") . '/*');
+copy(__DIR__ . '/../import.php', "$root/import.php");
 $log = "$root/server.log";
 $server = proc_open(['php', '-S', '127.0.0.1:8099', '-t', "$root/public", "$root/public/index.php"],
     [1 => ['file', $log, 'a'], 2 => ['file', $log, 'a']], $pipes);
@@ -81,7 +82,7 @@ try {
     $json = ['Accept: application/json'];
     $image = new CURLFile(image('png', 640, 480, 33), 'image/png', 'holiday.png');
     expect('captcha is required of visitors', 400,
-        request('anon', '/post', ['board' => 'gen', 'resto' => '0', 'comment' => 'hi', 'file' => $image], $json), 'verification');
+        request('anon', '/post', ['board' => 'gen', 'resto' => '0', 'comment' => 'hi', 'file' => $image], $json), 'Verification');
 
     expect('login page', 200, request('admin', '/admin'), 'Password');
     expect('bad login', 403, request('other', '/admin/login', ['username' => 'boss', 'password' => 'wrong']));
@@ -92,7 +93,7 @@ try {
     }
     $board = ['do' => 'board-save', 'id' => 'test', 'title' => 'Testing', 'category' => 'Misc', 'default_name' => 'Anonymous',
         'per_page' => '15', 'pages' => '10', 'bump_limit' => '300', 'image_limit' => '150', 'max_comment' => '2000',
-        'thread_cooldown' => '0', 'reply_cooldown' => '0', 'max_file' => '4194304', 'archive_days' => '3', 'spoilers' => '1'];
+        'thread_cooldown' => '0', 'reply_cooldown' => '0', 'max_file' => '4194304', 'archive_days' => '3', 'spoilers' => '1', 'flags' => '1'];
     expect('staff form without token refused', 403, request('admin', '/admin/action', $board));
     expect('visitors cannot use staff actions', 403, request('anon', '/admin/action', $board));
     expect('admin creates a board', 302, request('admin', '/admin/action', $board + ['token' => token('admin')]));
@@ -125,6 +126,72 @@ try {
     expect('visitors cannot open mod tools', 403, request('anon', '/admin/post/test/2'));
     expect('own post deleted', 302, request('anon', '/delete', ['board' => 'test', 'ids' => ['2'], 'password' => 'pw2', 'action' => 'delete']));
     lacks('id="p2"', request('anon', '/test/thread/1')[1]);
+
+    $footer = 'Running <a href="https://github.com/mortally4634/Channel" rel="noopener" target="_blank">Channel</a> v1.0.1.';
+    expect('footer names the version and project', 200, request('anon', '/'), $footer, 'NuKoma and the Channel developers');
+
+    [$code, , $head] = request('reader', '/language/es', headers: ['Referer: http://127.0.0.1:8099/test/']);
+    same(302, $code);
+    contains('Location: /test/', $head);
+    expect('chosen language is used', 200, request('reader', '/test/'), 'lang="es"', 'Crear un hilo nuevo', 'id="strings"', 'Funciona con');
+    [, , $head] = request('reader', '/language/fr', headers: ['Referer: https://evil.example//evil.example/']);
+    contains("Location: /\r\n", $head);
+    expect('English remains the default', 200, request('anon', '/test/'), 'lang="en"', 'Start a New Thread');
+
+    $settings = ['do' => 'settings-save', 'language' => 'en', 'captcha_provider' => 'builtin', 'captcha_site_key' => '',
+        'captcha_secret_key' => '', 'country_header' => 'CF-IPCountry'];
+    expect('settings page', 200, request('admin', '/admin/settings'), 'Cloudflare Turnstile', 'hCaptcha', 'reCAPTCHA');
+    expect('settings saved', 302, request('admin', '/admin/action', $settings + ['token' => token('admin')]));
+    expect('post with a country', 200, request('anon', '/post',
+        ['board' => 'test', 'resto' => '1', 'comment' => 'from far away'], [...$json, 'CF-IPCountry: NZ']), '"no":3');
+    expect('flag is shown', 200, request('anon', '/test/thread/1'), 'img/flags/nz.svg', 'title="New Zealand"');
+    expect('flag artwork is served', 200, request('anon', '/img/flags/nz.svg'), '<svg');
+
+    expect('third-party service selected', 302, request('admin', '/admin/action',
+        ['captcha_provider' => 'turnstile', 'captcha_site_key' => 'abc-site', 'captcha_secret_key' => 'abc-secret'] + $settings + ['token' => token('admin')]));
+    expect('captcha on again', 302, request('admin', '/admin/action', $board + ['captcha' => '1', 'token' => token('admin')]));
+    $widget = expect('widget replaces the built-in code', 200, request('anon', '/test/'), 'data-sitekey="abc-site"', 'challenges.cloudflare.com/turnstile');
+    lacks('abc-secret', $widget);
+    contains('frame-src \'self\' https://challenges.cloudflare.com', request('anon', '/test/')[2]);
+    expect('missing token refused', 400, request('anon', '/post', ['board' => 'test', 'resto' => '1', 'comment' => 'x'], $json), 'Verification failed');
+    lacks('abc-secret', request('admin', '/admin/settings')[1]);
+    expect('back to built-in', 302, request('admin', '/admin/action', $settings + ['token' => token('admin')]));
+    lacks('cloudflare', request('anon', '/test/')[2]);
+    expect('captcha off', 302, request('admin', '/admin/action', $board + ['token' => token('admin')]));
+
+    expect('search form', 200, request('admin', '/admin/search'), 'Search posts');
+    expect('search finds a post', 200, request('admin', '/admin/search', ['q' => 'far away', 'token' => token('admin')]), 'id="p3"');
+    expect('search needs the token', 403, request('admin', '/admin/search', ['q' => 'far']));
+    expect('visitors cannot search', 403, request('anon', '/admin/search', ['q' => 'far']));
+
+    expect('second thread', 200, request('anon', '/post', ['board' => 'test', 'resto' => '0', 'comment' => 'movable',
+        'file' => new CURLFile(image('png', 90, 90, 77), 'image/png', 'm.png')], $json), '"no":4');
+    expect('move offered', 200, request('admin', '/admin/post/test/4'), 'Move thread');
+    [$code, , $head] = request('admin', '/admin/action', ['do' => 'move', 'board' => 'test', 'no' => '4', 'to' => 'art', 'token' => token('admin')]);
+    same(302, $code);
+    contains('Location: /art/thread/1', $head);
+    [$code, , $head] = request('anon', '/test/thread/4');
+    same(302, $code);
+    contains('Location: /art/thread/1#p1', $head);
+    $moved = expect('moved thread', 200, request('anon', '/art/thread/1'), 'movable');
+    preg_match('~src="(/uploads/art/\d+s\.jpg)"~', $moved, $m);
+    expect('moved file is served', 200, request('anon', $m[1]));
+
+    mkdir("$root/old/tiny/src", 0777, true);
+    copy(image('png', 60, 60, 12), "$root/old/tiny/src/9.png");
+    $source = new PDO("sqlite:$root/old/tiny.db");
+    $source->exec('CREATE TABLE posts (id INTEGER, parent INTEGER, timestamp INTEGER, bumped INTEGER, ip TEXT, name TEXT, tripcode TEXT,
+        subject TEXT, message TEXT, file TEXT, file_original TEXT, moderated INTEGER, stickied INTEGER, locked INTEGER)');
+    $source->exec("INSERT INTO posts VALUES (7, 0, 100, 100, '', 'Old', '', 'From before', 'imported text', '9.png', 'nine.png', 1, 0, 0)");
+    unset($source);
+    $command = 'php ' . escapeshellarg("$root/import.php") . ' tinyib --source=' . escapeshellarg("sqlite:$root/old/tiny.db")
+        . ' --files=' . escapeshellarg("$root/old/tiny") . ' --board=old --table=posts 2>&1';
+    $output = [];
+    exec($command, $output, $status);
+    same([0, 'Imported 1 threads, 1 posts and 1 files.'], [$status, end($output)]);
+    expect('imported thread is online', 200, request('anon', '/old/thread/7'), 'imported text', 'From before', 'nine.png');
+    exec($command, $again, $status);
+    same(1, $status);
 
     expect('sticky', 302, request('admin', '/admin/action', ['do' => 'sticky', 'board' => 'test', 'no' => '1', 'on' => '1', 'token' => token('admin')]));
     expect('ban the poster', 302, request('admin', '/admin/action',

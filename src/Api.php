@@ -13,6 +13,10 @@ final class Api
                 $out[$key] = $row[$column];
             }
         }
+        if ($row['country'] !== '') {
+            $out['country'] = $row['country'];
+            $out['country_name'] = Geo::name($row['country']);
+        }
         if ($row['comment'] !== '') {
             $out['com'] = Format::render($row['comment'], $board['id'], $app->boards->link(...), $board['spoilers']);
         }
@@ -60,7 +64,7 @@ final class Api
     public static function thread(App $app, string $boardId, int $no): array
     {
         $board = $app->boards->require($boardId);
-        $thread = $app->boards->thread($boardId, $no) ?? throw new UserError('That thread does not exist.', 404);
+        $thread = $app->boards->thread($boardId, $no) ?? throw new UserError(__('That thread does not exist.'), 404);
         $posts = array_map(fn ($p) => self::post($app, $board, $p), $thread['posts']);
         $posts[0] += self::threadFields($thread);
         return ['posts' => $posts];

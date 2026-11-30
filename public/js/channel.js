@@ -27,18 +27,22 @@
     },
   };
 
+  // Translations arrive with the page; English is used when there are none.
+  const strings = JSON.parse(document.getElementById('strings')?.textContent || '{}');
+  const t = (english, values = {}) => (strings[english] || english).replace(/\{(\w+)\}/g, (all, key) => values[key] ?? all);
+
   const { base, board } = document.body.dataset;
   const thread = Number(document.body.dataset.thread);
   const OPTIONS = {
-    quickReply: ['Quick reply', 'Clicking a post number opens a floating reply box.', true],
-    preview: ['Quote previews', 'Hovering a >>link shows that post.', true],
-    backlinks: ['Backlinks', 'Each post lists the replies that quote it.', true],
-    localTime: ['Local time', 'Show dates in your time zone.', true],
-    hiding: ['Hide buttons', 'Show buttons that hide threads and posts.', true],
-    watcher: ['Thread watcher', 'Keep a list of threads and see new replies.', true],
-    hoverZoom: ['Image hover', 'Hovering a thumbnail shows the full image.', false],
-    autoUpdate: ['Auto-update threads', 'Check for new replies without pressing Update.', false],
-    shortcuts: ['Keyboard shortcuts', 'Press ? to see them.', true],
+    quickReply: [t('Quick reply'), t('Clicking a post number opens a floating reply box.'), true],
+    preview: [t('Quote previews'), t('Hovering a >>link shows that post.'), true],
+    backlinks: [t('Backlinks'), t('Each post lists the replies that quote it.'), true],
+    localTime: [t('Local time'), t('Show dates in your time zone.'), true],
+    hiding: [t('Hide buttons'), t('Let the post menu hide threads and posts.'), true],
+    watcher: [t('Thread watcher'), t('Keep a list of threads and see new replies.'), true],
+    hoverZoom: [t('Image hover'), t('Hovering a thumbnail shows the full image.'), false],
+    autoUpdate: [t('Auto-update threads'), t('Check for new replies without pressing Update.'), false],
+    shortcuts: [t('Keyboard shortcuts'), t('Press ? to see them.'), true],
   };
   const on = (name) => store.get('settings', {})[name] ?? OPTIONS[name][2];
   const mine = () => store.get('mine.' + board, []);
@@ -82,32 +86,32 @@
       }
     }
 
-    if (mine().includes(no)) $('.nameBlock', post)?.append(' (You)');
+    if (mine().includes(no)) $('.nameBlock', post)?.append(' ' + t('(You)'));
     $$('.postMessage .quotelink', post).forEach((a) => {
       const target = linkTarget(a);
       if (!target || target.board !== board) return;
-      if (target.no === target.thread) a.append(' (OP)');
-      if (mine().includes(target.no)) a.append(' (You)');
+      if (target.no === target.thread) a.append(' ' + t('(OP)'));
+      if (mine().includes(target.no)) a.append(' ' + t('(You)'));
     });
 
     // The menu behind the arrow beside each post.
     const info = $('.postInfo', post);
     if (!board || !info || !container.closest('#delform')) return;
     const hide = hiding(container, opening, no, threadNo);
-    const button = el('button', { type: 'button', className: 'menuButton', textContent: '▶', title: 'Post menu' });
+    const button = el('button', { type: 'button', className: 'menuButton', textContent: '▶', title: t('Post menu') });
     button.setAttribute('aria-expanded', 'false');
     button.addEventListener('click', () => {
       const open = button.getAttribute('aria-expanded') === 'true';
       closeMenu();
       if (open) return;
-      const items = [el('a', { href: `${base}report/${board}/${no}`, textContent: 'Report post' })];
+      const items = [el('a', { href: `${base}report/${board}/${no}`, textContent: t('Report post') })];
       const add = (label, action) => {
         const item = el('button', { type: 'button', textContent: label });
         item.addEventListener('click', () => { closeMenu(); action(); });
         items.push(item);
       };
-      if (hide) add(`${hide.hidden() ? 'Show' : 'Hide'} ${hide.noun}`, hide.toggle);
-      if (opening && on('watcher')) add(watched()[`${board}/${threadNo}`] ? 'Unwatch thread' : 'Watch thread', () => toggleWatch(threadNo, container));
+      if (hide) add(hide.label(), hide.toggle);
+      if (opening && on('watcher')) add(watched()[`${board}/${threadNo}`] ? t('Unwatch thread') : t('Watch thread'), () => toggleWatch(threadNo, container));
       const menu = el('div', { className: 'postMenu' }, ...items);
       const at = button.getBoundingClientRect();
       document.body.append(menu);
@@ -125,13 +129,10 @@
 
   function ago(utc) {
     const seconds = Math.max(0, Math.floor(Date.now() / 1000 - utc));
-    for (const [size, unit] of [[86400, 'day'], [3600, 'hour'], [60, 'minute']]) {
-      if (seconds >= size) {
-        const n = Math.floor(seconds / size);
-        return `${n} ${unit}${n === 1 ? '' : 's'} ago`;
-      }
-    }
-    return 'just now';
+    if (seconds >= 86400) { const n = Math.floor(seconds / 86400); return n === 1 ? t('1 day ago') : t('{n} days ago', { n }); }
+    if (seconds >= 3600) { const n = Math.floor(seconds / 3600); return n === 1 ? t('1 hour ago') : t('{n} hours ago', { n }); }
+    if (seconds >= 60) { const n = Math.floor(seconds / 60); return n === 1 ? t('1 minute ago') : t('{n} minutes ago', { n }); }
+    return t('just now');
   }
 
   function backlinks() {
@@ -171,7 +172,10 @@
     if (hidden()) target.classList.add(className);
     return {
       hidden,
-      noun: opening ? 'thread' : 'post',
+      label() {
+        if (opening) return hidden() ? t('Show thread') : t('Hide thread');
+        return hidden() ? t('Show post') : t('Hide post');
+      },
       toggle() {
         const list = new Set(store.get(key, []));
         list.has(id) ? list.delete(id) : list.add(id);
@@ -237,7 +241,7 @@
     if (/\.(webm|mp4)$/.test(link.href)) {
       if (expanded) {
         const video = el('video', { src: link.href, controls: true, autoplay: true, loop: true });
-        const close = el('button', { type: 'button', textContent: 'Close video' });
+        const close = el('button', { type: 'button', textContent: t('Close video') });
         close.addEventListener('click', (e) => { e.preventDefault(); setExpanded(link, false); });
         img.hidden = true;
         link.append(video, close);
@@ -262,7 +266,21 @@
 
   /* ---------- Posting ---------- */
 
-  const newCaptcha = () => $$('img.captcha').forEach((img) => { img.src = base + (base.includes('?') ? 'captcha&r=' : 'captcha?r=') + Date.now(); });
+  // Third-party verification widgets all offer render(element, { sitekey }) and reset(id).
+  const widgets = new WeakMap();
+  function renderCaptcha(box, tries = 0) {
+    const api = window[box.dataset.object];
+    if (typeof api?.render !== 'function') {
+      if (tries < 100) setTimeout(() => renderCaptcha(box, tries + 1), 200);
+      return;
+    }
+    if (!widgets.has(box) && box.isConnected) widgets.set(box, api.render(box, { sitekey: box.dataset.sitekey }));
+  }
+
+  function newCaptcha(scope = document) {
+    $$('img.captcha', scope).forEach((img) => { img.src = base + (base.includes('?') ? 'captcha&r=' : 'captcha?r=') + Date.now(); });
+    $$('.captchaWidget', scope).forEach((box) => { if (widgets.has(box)) window[box.dataset.object].reset(widgets.get(box)); });
+  }
 
   function setUpForm(form) {
     const comment = form.elements.comment;
@@ -291,7 +309,7 @@
       const chosen = file.files[0];
       if (!chosen) return;
       const url = URL.createObjectURL(chosen);
-      preview.append(el(chosen.type.startsWith('video/') ? 'video' : 'img', { src: url, alt: 'Chosen file' }));
+      preview.append(el(chosen.type.startsWith('video/') ? 'video' : 'img', { src: url, alt: t('Chosen file') }));
     };
     file.addEventListener('change', showFile);
     const attach = (list) => {
@@ -317,9 +335,9 @@
       buttons.forEach((b) => { b.disabled = true; });
       try {
         const response = await fetch(form.getAttribute('action'), { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' }, credentials: 'same-origin' });
-        const result = await response.json().catch(() => ({ error: 'The server sent an unreadable reply.' }));
+        const result = await response.json().catch(() => ({ error: t('The server sent an unreadable reply.') }));
         if (result.banned) { location.href = base + 'banned'; return; }
-        if (!response.ok) throw new Error(result.error || 'Posting failed.');
+        if (!response.ok) throw new Error(result.error || t('Posting failed.'));
         store.set('mine.' + board, [...mine(), result.no].slice(-2000));
         if (form.elements.name) store.set('name', form.elements.name.value.split('#')[0]);
         store.set(draftKey, {});
@@ -335,11 +353,12 @@
           location.href = `${base}${board}/thread/${result.thread}#p${result.no}`;
         }
       } catch (e) {
-        error.textContent = e.message === 'Failed to fetch' ? 'Could not reach the server. Your comment is still here.' : e.message;
+        error.textContent = e.message === 'Failed to fetch' ? t('Could not reach the server. Your comment is still here.') : e.message;
       } finally {
         sending = false;
         buttons.forEach((b) => { b.disabled = false; });
-        if (form.elements.captcha) { form.elements.captcha.value = ''; newCaptcha(); }
+        if (form.elements.captcha) form.elements.captcha.value = '';
+        newCaptcha(form);
       }
     });
   }
@@ -373,10 +392,13 @@
       $('.formRules', form)?.remove();
       form.elements.comment.value = '';
       $$('th', form).forEach((th) => th.remove());
-      ['name', 'options', 'comment', 'captcha'].forEach((n) => { if (form.elements[n]) form.elements[n].placeholder ||= n[0].toUpperCase() + n.slice(1); });
-      panel = makePanel('quickReply', `Reply to thread No.${thread}`, form);
+      const hints = { name: t('Name'), options: t('Options'), comment: t('Comment'), captcha: t('Type the code') };
+      for (const [field, hint] of Object.entries(hints)) if (form.elements[field]) form.elements[field].placeholder ||= hint;
+      $$('.captchaWidget', form).forEach((box) => box.replaceChildren());
+      panel = makePanel('quickReply', t('Reply to thread No.{n}', { n: thread }), form);
       setUpForm(form);
-      newCaptcha();
+      $$('.captchaWidget', form).forEach(renderCaptcha);
+      newCaptcha(form);
     }
     const form = $('form', panel);
     if (no) insertQuote(form, no);
@@ -387,7 +409,7 @@
 
   function makePanel(id, title, body) {
     $('#' + id)?.remove();
-    const close = el('button', { type: 'button', textContent: '✕', title: 'Close' });
+    const close = el('button', { type: 'button', textContent: '✕', title: t('Close') });
     const head = el('div', { className: 'panelHead' }, el('span', { textContent: title }), close);
     const panel = el('div', { id, className: 'panel' }, head, body);
     close.addEventListener('click', () => panel.remove());
@@ -415,16 +437,16 @@
       box.addEventListener('change', () => store.set('settings', { ...store.get('settings', {}), [key]: box.checked }));
       body.append(el('label', {}, box, ' ' + label, el('small', { textContent: description })));
     }
-    const apply = el('button', { type: 'button', textContent: 'Save and reload' });
+    const apply = el('button', { type: 'button', textContent: t('Save and reload') });
     apply.addEventListener('click', () => location.reload());
     body.append(apply);
-    makePanel('settings', 'Settings', body);
+    makePanel('settings', t('Settings'), body);
   }
 
   function openHelp() {
-    const keys = [['Q', 'Quick reply'], ['R', 'Update thread'], ['E', 'Expand or shrink all images'], ['B', 'Go to board'], ['C', 'Go to catalog'], ['Esc', 'Close panels'], ['?', 'This list']];
+    const keys = [['Q', t('Quick reply')], ['R', t('Update thread')], ['E', t('Expand or shrink all images')], ['B', t('Go to board')], ['C', t('Go to catalog')], ['Esc', t('Close panels')], ['?', t('This list')]];
     const body = el('div', { className: 'panelBody' }, ...keys.map(([key, text]) => el('div', {}, el('kbd', { textContent: key }), ' ' + text)));
-    makePanel('help', 'Keyboard shortcuts', body);
+    makePanel('help', t('Keyboard shortcuts'), body);
   }
 
   /* ---------- Thread watcher ---------- */
@@ -439,7 +461,7 @@
       const title = ($('.subject', container)?.textContent || $('.postMessage', container)?.textContent || '').trim().slice(0, 40);
       const posts = thread ? $$('#delform .post') : [];
       const last = posts.length ? Number(posts[posts.length - 1].id.slice(1)) : no;
-      list[key] = { title: title || `Thread ${no}`, seen: last, unread: 0 };
+      list[key] = { title: title || t('Thread {n}', { n: no }), seen: last, unread: 0 };
     }
     store.set('watched', list);
     watcherClosed = false;
@@ -455,17 +477,17 @@
     const list = el('ul');
     for (const [key, item] of entries) {
       const [b, no] = key.split('/');
-      const remove = el('button', { type: 'button', textContent: '✕', title: 'Stop watching' });
+      const remove = el('button', { type: 'button', textContent: '✕', title: t('Stop watching') });
       remove.addEventListener('click', () => {
         const all = watched();
         delete all[key];
         store.set('watched', all);
         drawWatcher();
       });
-      const label = `${item.dead ? '[gone] ' : item.unread ? `(${item.unread}) ` : ''}/${b}/ - ${item.title}`;
+      const label = `${item.dead ? `[${t('gone')}] ` : item.unread ? `(${item.unread}) ` : ''}/${b}/ - ${item.title}`;
       list.append(el('li', {}, remove, el('a', { href: `${base}${b}/thread/${no}`, textContent: label, className: item.unread ? 'unread' : '' })));
     }
-    const panel = makePanel('watcher', 'Thread Watcher', el('div', { className: 'panelBody' }, list));
+    const panel = makePanel('watcher', t('Thread Watcher'), el('div', { className: 'panelBody' }, list));
     if (old) panel.style.cssText = old.style.cssText;
     $('.panelHead button', panel).addEventListener('click', () => { watcherClosed = true; });
   }
@@ -506,7 +528,7 @@
   function update(quiet) {
     if (updating) return updating.then(() => update(quiet));
     updating = (async () => {
-      if (!quiet) status('Updating...');
+      if (!quiet) status(t('Updating...'));
       try {
         const doc = await fetchDocument(location.pathname + location.search, true);
         const live = $('#delform .thread');
@@ -528,9 +550,9 @@
         if (document.hidden) unseen += added;
         document.title = (unseen ? `(${unseen}) ` : '') + originalTitle;
         delay = added ? 10 : Math.min(delay * 2, 300);
-        status(added ? `${added} new post${added === 1 ? '' : 's'}` : quiet ? '' : 'No new posts');
+        status(added === 1 ? t('1 new post') : added ? t('{n} new posts', { n: added }) : quiet ? '' : t('No new posts'));
       } catch (e) {
-        status(e.status === 404 ? 'This thread is gone.' : 'Update failed.');
+        status(e.status === 404 ? t('This thread is gone.') : t('Update failed.'));
         delay = Math.min(delay * 2, 300);
         if (e.status === 404) $$('[data-auto]').forEach((box) => { box.checked = false; });
       } finally {
@@ -606,7 +628,7 @@
       update();
       return;
     }
-    if (target.matches('img.captcha')) newCaptcha();
+    if (target.matches('img.captcha')) newCaptcha(target.closest('form'));
     const expand = target.closest('[data-expand]');
     if (expand) {
       event.preventDefault();
@@ -652,7 +674,7 @@
 
   const tools = $('[data-slot="tools"]');
   if (tools) {
-    const settings = el('a', { href: '#', textContent: 'Settings' });
+    const settings = el('a', { href: '#', textContent: t('Settings') });
     settings.addEventListener('click', (e) => { e.preventDefault(); openSettings(); });
     tools.append('[', settings, '] ');
   }
@@ -668,6 +690,7 @@
     setUpForm(form);
     if (form.elements.comment.value) form.classList.add('open');
   }
+  $$('.captchaWidget').forEach((box) => renderCaptcha(box));
   refresh();
   setUpCatalog();
   drawWatcher();

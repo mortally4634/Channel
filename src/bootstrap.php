@@ -12,6 +12,16 @@ class UserError extends Exception
     }
 }
 
+/** Translates English interface text and fills in {placeholders}. */
+function __(string $english, array $values = []): string
+{
+    $text = Lang::translate($english);
+    foreach ($values as $name => $value) {
+        $text = str_replace('{' . $name . '}', (string) $value, $text);
+    }
+    return $text;
+}
+
 spl_autoload_register(function (string $class): void {
     $file = __DIR__ . "/$class.php";
     if (is_file($file)) {

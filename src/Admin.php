@@ -13,6 +13,16 @@ final class Admin
         return Format::e((string) $value);
     }
 
+    /** Translated and escaped. Values given in $html are inserted as they are, so escape them first. */
+    private function t(string $english, array $html = []): string
+    {
+        $text = $this->e(Lang::translate($english));
+        foreach ($html as $name => $value) {
+            $text = str_replace('{' . $name . '}', (string) $value, $text);
+        }
+        return $text;
+    }
+
     private function u(string $path): string
     {
         return $this->e($this->app->url($path));
@@ -43,52 +53,59 @@ final class Admin
         $staff = $this->view->staff;
         if ($staff === null) {
             if ($page !== '') {
-                throw new UserError('Log in to use the staff area.', 403);
+                throw new UserError(__('Log in to use the staff area.'), 403);
             }
-            echo $this->view->layout('Staff login', $this->box('Staff login',
-                "<form method=\"post\" action=\"{$this->u('admin/login')}\" class=\"stack\"><label>Username <input name=\"username\" required autocomplete=\"username\"></label>"
-                . '<label>Password <input type="password" name="password" required autocomplete="current-password"></label><button>Log in</button></form>', 'narrow'), ['nav' => false]);
+            echo $this->view->layout(__('Staff login'), $this->box($this->t('Staff login'),
+                "<form method=\"post\" action=\"{$this->u('admin/login')}\" class=\"stack\"><label>{$this->t('Username')} <input name=\"username\" required autocomplete=\"username\"></label>"
+                . "<label>{$this->t('Password')} <input type=\"password\" name=\"password\" required autocomplete=\"current-password\"></label><button>{$this->t('Log in')}</button></form>", 'narrow'), ['nav' => false]);
             return;
         }
         if ($posting) {
             if (!hash_equals($_SESSION['token'] ?? '', $this->input('token')) || $this->input('token') === '') {
-                throw new UserError('Your session has changed. Go back, reload the page and try again.', 403);
+                throw new UserError(__('Your session has changed. Go back, reload the page and try again.'), 403);
             }
             if ($page === 'logout') {
                 $_SESSION = [];
                 session_destroy();
                 $this->redirect('admin');
-            } elseif ($page === 'action') {
-                $this->redirect($this->act($staff));
-            } else {
-                throw new UserError('That page does not exist.', 404);
+                return;
             }
-            return;
+            if ($page === 'action') {
+                $this->redirect($this->act($staff));
+                return;
+            }
+            // Searches are posted so that addresses never appear in web server logs.
+            if ($page !== 'search') {
+                throw new UserError(__('That page does not exist.'), 404);
+            }
         }
         $content = match (true) {
             $page === '' => $this->reports($staff),
+            $page === 'search' => $this->search($staff, $posting),
             $page === 'bans' => $this->bans($staff),
             $page === 'boards' => $this->boards($staff),
             $page === 'staff' => $this->staffPage($staff),
             $page === 'text' => $this->text($staff),
             $page === 'filters' => $this->filters($staff),
+            $page === 'settings' => $this->settings($staff),
             $page === 'log' => $this->log(),
             preg_match('~^post/([a-z0-9]+)/(\d{1,12})$~', $page, $m) === 1 => $this->post($staff, $m[1], (int) $m[2]),
-            default => throw new UserError('That page does not exist.', 404),
+            default => throw new UserError(__('That page does not exist.'), 404),
         };
-        $links = '';
-        $menu = ['' => 'Reports'];
+        $menu = ['' => $this->t('Reports'), 'search' => $this->t('Search')];
         if ($this->app->mod->can($staff, 'ban')) {
-            $menu['bans'] = 'Bans';
+            $menu['bans'] = $this->t('Bans');
         }
         if ($this->app->mod->can($staff, 'manage')) {
-            $menu += ['boards' => 'Boards', 'staff' => 'Staff', 'text' => 'Site text', 'filters' => 'Filters'];
+            $menu += ['boards' => $this->t('Boards'), 'staff' => $this->t('Staff'), 'text' => $this->t('Site text'),
+                'filters' => $this->t('Filters'), 'settings' => $this->t('Settings')];
         }
-        foreach ($menu + ['log' => 'Log'] as $path => $label) {
+        $links = '';
+        foreach ($menu + ['log' => $this->t('Log')] as $path => $label) {
             $links .= "[<a href=\"{$this->u(rtrim("admin/$path", '/'))}\">$label</a>] ";
         }
-        $bar = "<div class=\"adminBar\">$links {$this->form('admin/logout', '<button>Log out ' . $this->e($staff['username']) . '</button>')}</div><hr>";
-        echo $this->view->layout('Manage', $bar . $content);
+        $logout = $this->form('admin/logout', '<button>' . $this->t('Log out {name}', ['name' => $this->e($staff['username'])]) . '</button>');
+        echo $this->view->layout(__('Manage'), "<div class=\"adminBar\">$links $logout</div><hr>$content");
     }
 
     private function box(string $title, string $content, string $class = ''): string
@@ -110,6 +127,16 @@ final class Admin
         return $this->form('admin/action', "<button>$label</button>", ['do' => $do] + $hidden);
     }
 
+    private function options(array $options, string $selected = ''): string
+    {
+        $html = '';
+        foreach ($options as $value => $label) {
+            $on = (string) $value === $selected ? ' selected' : '';
+            $html .= "<option value=\"{$this->e($value)}\"$on>$label</option>";
+        }
+        return $html;
+    }
+
     private function table(array $headings, array $rows, string $empty): string
     {
         if (!$rows) {
@@ -122,10 +149,10 @@ final class Admin
         return "$html</table></div>";
     }
 
-    private function demandManage(array $staff): void
+    private function demand(array $staff, string $power, ?string $board = null): void
     {
-        if (!$this->app->mod->can($staff, 'manage')) {
-            throw new UserError('You do not have permission to do that.', 403);
+        if (!$this->app->mod->can($staff, $power, $board)) {
+            throw new UserError(__('You do not have permission to do that.'), 403);
         }
     }
 
@@ -150,6 +177,10 @@ final class Admin
             case 'delete-poster':
                 $mod->deleteByPoster($staff, $board, $no);
                 return "$board/";
+            case 'move':
+                $to = $this->input('to');
+                $new = $mod->move($staff, $board, $no, $to);
+                return "$to/thread/$new";
             case 'ban':
                 $scope = $this->input('scope') === 'all' ? null : $board;
                 $mod->banPoster($staff, $board, $no, $scope, $this->input('reason'), $expires, $this->input('warning') !== '');
@@ -171,7 +202,7 @@ final class Admin
                 $mod->setThread($staff, $board, $no, $this->input('do'), $this->input('on') === '1');
                 return "admin/post/$board/$no";
             case 'board-save':
-                $this->demandManage($staff);
+                $this->demand($staff, 'manage');
                 $settings = [];
                 foreach (Boards::DEFAULTS as $key => $default) {
                     $settings[$key] = is_bool($default) ? isset($_POST[$key]) : ($_POST[$key] ?? $default);
@@ -180,15 +211,15 @@ final class Admin
                 $mod->record($staff, 'save board', "/{$this->input('id')}/");
                 return 'admin/boards';
             case 'board-remove':
-                $this->demandManage($staff);
+                $this->demand($staff, 'manage');
                 if ($this->input('confirm') !== $this->input('id')) {
-                    throw new UserError('Type the board address to confirm removing it.');
+                    throw new UserError(__('Type the board address to confirm removing it.'));
                 }
                 $this->app->boards->remove($this->input('id'));
                 $mod->record($staff, 'remove board', "/{$this->input('id')}/");
                 return 'admin/boards';
             case 'staff-save':
-                $this->demandManage($staff);
+                $this->demand($staff, 'manage');
                 $mod->saveStaff($this->input('username'), (string) ($_POST['password'] ?? ''), $this->input('role'), $this->input('boards'));
                 $mod->record($staff, 'save staff', $this->input('username'));
                 return 'admin/staff';
@@ -196,13 +227,28 @@ final class Admin
                 $mod->removeStaff($staff, (int) $this->input('id'));
                 return 'admin/staff';
             case 'text-save':
-                $this->demandManage($staff);
+                $this->demand($staff, 'manage');
                 $this->app->setSetting('site', mb_substr($this->input('site'), 0, 60) ?: 'Channel');
                 foreach (['news', 'rules', 'faq'] as $key) {
                     $this->app->setSetting($key, mb_substr($this->input($key), 0, 20000));
                 }
                 $mod->record($staff, 'save site text', '');
                 return 'admin/text';
+            case 'settings-save':
+                $this->demand($staff, 'manage');
+                $header = $this->input('country_header');
+                if (!preg_match('/^[A-Za-z0-9-]{0,60}$/', $header)) {
+                    throw new UserError(__('A header name uses letters, digits and dashes only.'));
+                }
+                $language = $this->input('language');
+                if (!isset(Lang::available()[$language])) {
+                    throw new UserError(__('Unknown language.'));
+                }
+                $this->app->captcha->configure($this->input('captcha_provider'), $this->input('captcha_site_key'), $this->input('captcha_secret_key'));
+                $this->app->setSetting('language', $language);
+                $this->app->setSetting('country_header', $header);
+                $mod->record($staff, 'save settings', 'verification: ' . $this->input('captcha_provider'));
+                return 'admin/settings';
             case 'filter-add':
                 $mod->addFilter($staff, $this->input('pattern'), $this->input('action'), $this->input('replacement'));
                 return 'admin/filters';
@@ -210,7 +256,7 @@ final class Admin
                 $mod->removeFilter($staff, (int) $this->input('id'));
                 return 'admin/filters';
         }
-        throw new UserError('Unknown action.');
+        throw new UserError(__('Unknown action.'));
     }
 
     private function reports(array $staff): string
@@ -223,170 +269,258 @@ final class Admin
             }
             $reasons = [];
             foreach (array_count_values($report['reasons']) as $reason => $count) {
-                $reasons[] = $this->e($reason) . " &times;$count";
+                $reasons[] = $this->t($reason) . " &times;$count";
             }
             $rows[] = [
                 "<a href=\"{$this->u("{$report['board']}/thread/{$post['thread']}")}#p{$report['no']}\">/{$report['board']}/{$report['no']}</a>",
                 $this->e(mb_substr($post['comment'], 0, 120)),
                 implode('<br>', $reasons),
-                "[<a href=\"{$this->u("admin/post/{$report['board']}/{$report['no']}")}\">Act</a>] "
-                . $this->action('dismiss', 'Dismiss', ['board' => $report['board'], 'no' => $report['no']]),
+                "[<a href=\"{$this->u("admin/post/{$report['board']}/{$report['no']}")}\">{$this->t('Act')}</a>] "
+                . $this->action('dismiss', $this->t('Dismiss'), ['board' => $report['board'], 'no' => $report['no']]),
             ];
         }
-        return $this->box('Reports', $this->table(['Post', 'Comment', 'Reasons', ''], $rows, 'No reports waiting.'));
+        return $this->box($this->t('Reports'), $this->table([$this->t('Post'), $this->t('Comment'), $this->t('Reasons'), ''], $rows, $this->t('No reports waiting.')));
+    }
+
+    private function search(array $staff, bool $submitted): string
+    {
+        $criteria = [];
+        foreach (['q', 'board', 'no', 'ip', 'hash'] as $key) {
+            $criteria[$key] = $submitted ? $this->input($key) : '';
+        }
+        $page = max(1, (int) $this->input('page'));
+        $boards = ['' => $this->t('All my boards')];
+        foreach ($this->app->boards->all() as $board) {
+            if ($this->app->mod->can($staff, 'delete', $board['id'])) {
+                $boards[$board['id']] = "/{$board['id']}/";
+            }
+        }
+        $field = fn (string $name, string $label) => "<label>$label <input name=\"$name\" value=\"{$this->e($criteria[$name])}\"></label>";
+        $ip = $this->app->mod->can($staff, 'ip') ? $field('ip', $this->t('Address')) : '';
+        $form = $this->form('admin/search',
+            $field('q', $this->t('Text in comment, subject, name, tripcode or file name'))
+            . "<label>{$this->t('Board')} <select name=\"board\">{$this->options($boards, $criteria['board'])}</select></label>"
+            . $field('no', $this->t('Post number')) . $ip . $field('hash', $this->t('File hash'))
+            . "<button>{$this->t('Search')}</button>", [], 'stack');
+        $html = $this->box($this->t('Search posts'), $form, 'narrow');
+        if (!$submitted) {
+            return $html;
+        }
+        $result = $this->app->mod->search($staff, $criteria, $page);
+        foreach ($result['posts'] as $post) {
+            $board = $this->app->boards->require($post['board']);
+            $thread = $this->app->db->one('SELECT * FROM threads WHERE board = ? AND no = ?', [$post['board'], $post['thread']]);
+            $html .= "<div class=\"thread\"><b>/{$board['id']}/</b>" . $this->view->post($board, $post, $thread, true, false) . '</div>';
+        }
+        if (!$result['posts']) {
+            $html .= "<p class=\"empty\">{$this->t('Nothing found.')}</p>";
+        }
+        $turn = fn (int $to, string $label) => $this->form('admin/search', "<button>$label</button>", $criteria + ['page' => $to]);
+        return $html . '<div class="center">' . ($page > 1 ? $turn($page - 1, $this->t('Previous')) : '')
+            . ($result['more'] ? $turn($page + 1, $this->t('Next')) : '') . '</div>';
     }
 
     private function post(array $staff, string $boardId, int $no): string
     {
         $mod = $this->app->mod;
-        if (!$mod->can($staff, 'delete', $boardId)) {
-            throw new UserError('You do not have permission to do that.', 403);
-        }
+        $this->demand($staff, 'delete', $boardId);
         $board = $this->app->boards->require($boardId);
-        $post = $this->app->boards->post($boardId, $no) ?? throw new UserError('That post does not exist.', 404);
+        $post = $this->app->boards->post($boardId, $no) ?? throw new UserError(__('That post does not exist.'), 404);
         $thread = $this->app->db->one('SELECT * FROM threads WHERE board = ? AND no = ?', [$boardId, $post['thread']]);
         $ids = ['board' => $boardId, 'no' => $no];
         $html = $this->view->post($board, $post, $thread, true, false);
-        $tools = $this->action('delete', 'Delete post', $ids);
+        $tools = $this->action('delete', $this->t('Delete post'), $ids);
         if ($post['ext'] !== '' && !$post['filedeleted']) {
-            $tools .= $this->action('delete-file', 'Delete file only', $ids);
+            $tools .= $this->action('delete-file', $this->t('Delete file only'), $ids);
             if ($mod->can($staff, 'blockfile', $boardId)) {
-                $tools .= $this->action('block-file', 'Delete and block this file', $ids);
+                $tools .= $this->action('block-file', $this->t('Delete and block this file'), $ids);
             }
         }
         if ($mod->can($staff, 'ip', $boardId)) {
-            $tools .= $this->action('delete-poster', 'Delete all by this poster', $ids);
-            $tools .= '<p>Address: <code>' . $this->e($post['ip'] ?: 'erased') . '</code></p>';
+            $tools .= $this->action('delete-poster', $this->t('Delete all by this poster'), $ids);
+            $tools .= "<p>{$this->t('Address')}: <code>" . ($post['ip'] !== '' ? $this->e($post['ip']) : $this->t('erased')) . '</code></p>';
+            if ($post['ip'] !== '') {
+                $tools .= $this->form('admin/search', "<button>{$this->t('Search this address')}</button>", ['ip' => $post['ip']]);
+            }
         }
         if ($post['no'] === $post['thread'] && $mod->can($staff, 'thread', $boardId)) {
-            $tools .= $this->action('sticky', $thread['sticky'] ? 'Unsticky' : 'Sticky', $ids + ['on' => $thread['sticky'] ? '0' : '1']);
-            $tools .= $this->action('closed', $thread['closed'] ? 'Reopen' : 'Close', $ids + ['on' => $thread['closed'] ? '0' : '1']);
+            $tools .= $this->action('sticky', $thread['sticky'] ? $this->t('Unsticky') : $this->t('Sticky'), $ids + ['on' => $thread['sticky'] ? '0' : '1']);
+            $tools .= $this->action('closed', $thread['closed'] ? $this->t('Reopen') : $this->t('Close'), $ids + ['on' => $thread['closed'] ? '0' : '1']);
         }
-        $html .= $this->box("Post No.$no", $tools);
+        $html .= $this->box($this->t('Post No.{n}', ['n' => $no]), $tools);
+
+        if ($post['no'] === $post['thread'] && $mod->can($staff, 'thread', $boardId)) {
+            $targets = [];
+            foreach ($this->app->boards->all() as $other) {
+                if ($other['id'] !== $boardId && $mod->can($staff, 'thread', $other['id'])) {
+                    $targets[$other['id']] = "/{$other['id']}/ - {$this->e($other['title'])}";
+                }
+            }
+            if ($targets) {
+                $html .= $this->box($this->t('Move thread'), $this->form('admin/action',
+                    "<label>{$this->t('Move to')} <select name=\"to\">{$this->options($targets)}</select></label>"
+                    . "<small>{$this->t('Posts get new numbers on the other board. Old links forward there.')}</small><button>{$this->t('Move thread')}</button>",
+                    ['do' => 'move'] + $ids, 'stack'), 'narrow');
+            }
+        }
         if ($mod->can($staff, 'ban', $boardId)) {
-            $all = $staff['boards'] === '*' ? '<option value="all">All boards</option>' : '';
-            $html .= $this->box('Ban or warn', $this->form('admin/action',
-                '<label>Reason (the poster sees this) <textarea name="reason" rows="3" required></textarea></label>'
-                . '<label>Days (0 means permanent) <input type="number" name="days" value="3" min="0" step="any"></label>'
-                . "<label>Where <select name=\"scope\"><option value=\"board\">/$boardId/ only</option>$all</select></label>"
-                . '<label class="check"><input type="checkbox" name="warning" value="1"> Warning only</label><button>Ban poster</button>',
+            $scopes = ['board' => $this->t('/{board}/ only', ['board' => $boardId])];
+            if ($staff['boards'] === '*') {
+                $scopes['all'] = $this->t('All boards');
+            }
+            $html .= $this->box($this->t('Ban or warn'), $this->form('admin/action',
+                "<label>{$this->t('Reason (the poster sees this)')} <textarea name=\"reason\" rows=\"3\" required></textarea></label>"
+                . "<label>{$this->t('Days (0 means permanent)')} <input type=\"number\" name=\"days\" value=\"3\" min=\"0\" step=\"any\"></label>"
+                . "<label>{$this->t('Where')} <select name=\"scope\">{$this->options($scopes)}</select></label>"
+                . "<label class=\"check\"><input type=\"checkbox\" name=\"warning\" value=\"1\"> {$this->t('Warning only')}</label><button>{$this->t('Ban poster')}</button>",
                 ['do' => 'ban'] + $ids, 'stack'), 'narrow');
         } elseif ($mod->can($staff, 'banrequest', $boardId)) {
-            $html .= $this->box('Request a ban', $this->form('admin/action',
-                '<label>Why <input name="reason" required></label><button>Send request</button>', ['do' => 'ban-request'] + $ids, 'stack'), 'narrow');
+            $html .= $this->box($this->t('Request a ban'), $this->form('admin/action',
+                "<label>{$this->t('Why')} <input name=\"reason\" required></label><button>{$this->t('Send request')}</button>", ['do' => 'ban-request'] + $ids, 'stack'), 'narrow');
         }
         return $html;
     }
 
     private function bans(array $staff): string
     {
-        if (!$this->app->mod->can($staff, 'ban')) {
-            throw new UserError('You do not have permission to do that.', 403);
-        }
+        $this->demand($staff, 'ban');
         $rows = [];
         foreach ($this->app->db->all('SELECT * FROM bans ORDER BY CASE WHEN appeal IS NULL THEN 1 ELSE 0 END, id DESC LIMIT 500') as $ban) {
             if (!$this->app->mod->can($staff, 'ban', $ban['board'])) {
                 continue;
             }
+            $expires = $ban['expires'] !== null ? date('Y-m-d H:i', $ban['expires'])
+                : ($ban['warning'] ? ($ban['seen'] ? $this->t('Read') : $this->t('Unread')) : $this->t('Never'));
             $rows[] = [
-                $this->e($ban['ip']), $ban['board'] === null ? 'All' : "/{$this->e($ban['board'])}/",
-                ($ban['warning'] ? '<b>Warning:</b> ' : '') . $this->e($ban['reason']),
-                $ban['expires'] === null ? ($ban['warning'] ? ($ban['seen'] ? 'Read' : 'Unread') : 'Never') : date('Y-m-d H:i', $ban['expires']),
-                $this->e($ban['staff']), $this->e($ban['appeal'] ?? ''),
-                $this->action('unban', 'Lift', ['id' => $ban['id']]),
+                $this->e($ban['ip']), $ban['board'] === null ? $this->t('All') : "/{$this->e($ban['board'])}/",
+                ($ban['warning'] ? "<b>{$this->t('Warning')}:</b> " : '') . $this->e($ban['reason']),
+                $expires, $this->e($ban['staff']), $this->e($ban['appeal'] ?? ''),
+                $this->action('unban', $this->t('Lift'), ['id' => $ban['id']]),
             ];
         }
         $add = $this->form('admin/action',
-            '<label>Address or range <input name="ip" required placeholder="203.0.113.7 or 203.0.113.0/24"></label>'
-            . '<label>Board (empty means all) <input name="board"></label><label>Reason <input name="reason" required></label>'
-            . '<label>Days (0 means permanent) <input type="number" name="days" value="3" min="0" step="any"></label><button>Add ban</button>',
+            "<label>{$this->t('Address or range')} <input name=\"ip\" required placeholder=\"203.0.113.7, 203.0.113.0/24\"></label>"
+            . "<label>{$this->t('Board (empty means all)')} <input name=\"board\"></label><label>{$this->t('Reason')} <input name=\"reason\" required></label>"
+            . "<label>{$this->t('Days (0 means permanent)')} <input type=\"number\" name=\"days\" value=\"3\" min=\"0\" step=\"any\"></label><button>{$this->t('Add ban')}</button>",
             ['do' => 'ban-address'], 'stack');
-        return $this->box('Bans and appeals', $this->table(['Address', 'Board', 'Reason', 'Expires', 'By', 'Appeal', ''], $rows, 'No bans.'))
-            . $this->box('New ban', $add, 'narrow');
+        $headings = [$this->t('Address'), $this->t('Board'), $this->t('Reason'), $this->t('Expires'), $this->t('By'), $this->t('Appeal'), ''];
+        return $this->box($this->t('Bans and appeals'), $this->table($headings, $rows, $this->t('No bans.')))
+            . $this->box($this->t('New ban'), $add, 'narrow');
     }
 
     private function boards(array $staff): string
     {
-        $this->demandManage($staff);
+        $this->demand($staff, 'manage');
         $labels = [
-            'description' => 'Description', 'default_name' => 'Default name', 'per_page' => 'Threads per page', 'pages' => 'Pages',
-            'bump_limit' => 'Bump limit (replies)', 'image_limit' => 'Image limit', 'max_comment' => 'Comment length',
-            'thread_cooldown' => 'Seconds between new threads', 'reply_cooldown' => 'Seconds between replies',
-            'max_file' => 'Largest file in bytes', 'archive_days' => 'Days kept in archive', 'nsfw' => 'Not safe for work',
-            'forced_anon' => 'Everyone is anonymous', 'poster_ids' => 'Show poster IDs', 'spoilers' => 'Allow spoilers',
-            'video' => 'Allow WebM and MP4 (needs FFmpeg)', 'captcha' => 'Require verification code',
+            'description' => $this->t('Description'), 'default_name' => $this->t('Default name'), 'per_page' => $this->t('Threads per page'),
+            'pages' => $this->t('Pages'), 'bump_limit' => $this->t('Bump limit (replies)'), 'image_limit' => $this->t('Image limit'),
+            'max_comment' => $this->t('Comment length'), 'thread_cooldown' => $this->t('Seconds between new threads'),
+            'reply_cooldown' => $this->t('Seconds between replies'), 'max_file' => $this->t('Largest file in bytes'),
+            'archive_days' => $this->t('Days kept in archive'), 'nsfw' => $this->t('Not safe for work'),
+            'forced_anon' => $this->t('Everyone is anonymous'), 'poster_ids' => $this->t('Show poster IDs'), 'spoilers' => $this->t('Allow spoilers'),
+            'video' => $this->t('Allow WebM and MP4 (needs FFmpeg)'), 'captcha' => $this->t('Require verification'), 'flags' => $this->t('Show country flags'),
         ];
         $form = function (array $board, bool $new) use ($labels): string {
             $fields = $new
-                ? '<label>Address (like "a" or "tech") <input name="id" pattern="[a-z0-9]{1,10}" required></label>'
+                ? "<label>{$this->t('Address (like \"a\" or \"tech\")')} <input name=\"id\" pattern=\"[a-z0-9]{1,10}\" required></label>"
                 : "<input type=\"hidden\" name=\"id\" value=\"{$board['id']}\">";
-            $fields .= "<label>Title <input name=\"title\" value=\"{$this->e($board['title'])}\" required></label>"
-                . "<label>Category <input name=\"category\" value=\"{$this->e($board['category'])}\"></label>";
+            $fields .= "<label>{$this->t('Title')} <input name=\"title\" value=\"{$this->e($board['title'])}\" required></label>"
+                . "<label>{$this->t('Category')} <input name=\"category\" value=\"{$this->e($board['category'])}\"></label>";
             foreach (Boards::DEFAULTS as $key => $default) {
                 $value = $board[$key];
                 $fields .= is_bool($default)
                     ? "<label class=\"check\"><input type=\"checkbox\" name=\"$key\" value=\"1\"" . ($value ? ' checked' : '') . "> {$labels[$key]}</label>"
                     : "<label>{$labels[$key]} <input name=\"$key\" value=\"{$this->e($value)}\"" . (is_int($default) ? ' type="number" min="0"' : '') . '></label>';
             }
-            return $this->form('admin/action', "$fields<button>" . ($new ? 'Create board' : 'Save') . '</button>', ['do' => 'board-save'], 'stack');
+            return $this->form('admin/action', "$fields<button>" . ($new ? $this->t('Create board') : $this->t('Save')) . '</button>', ['do' => 'board-save'], 'stack');
         };
         $html = '';
         foreach ($this->app->boards->all() as $board) {
             $remove = $this->form('admin/action',
-                "<label>Type <b>{$board['id']}</b> to remove this board and everything on it <input name=\"confirm\" required></label><button>Remove board</button>",
+                '<label>' . $this->t('Type {board} to remove this board and everything on it', ['board' => "<b>{$board['id']}</b>"])
+                . " <input name=\"confirm\" required></label><button>{$this->t('Remove board')}</button>",
                 ['do' => 'board-remove', 'id' => $board['id']], 'stack');
             $html .= "<details class=\"box narrow\"><summary>/{$board['id']}/ - {$this->e($board['title'])}</summary><div class=\"boxcontent\">{$form($board, false)}<hr>$remove</div></details>";
         }
         $blank = ['title' => '', 'category' => ''] + Boards::DEFAULTS;
-        return $html . $this->box('New board', $form($blank, true), 'narrow');
+        return $html . $this->box($this->t('New board'), $form($blank, true), 'narrow');
     }
 
     private function staffPage(array $staff): string
     {
-        $this->demandManage($staff);
+        $this->demand($staff, 'manage');
+        $roles = ['janitor' => $this->t('Janitor'), 'moderator' => $this->t('Moderator'), 'admin' => $this->t('Admin')];
         $rows = [];
         foreach ($this->app->db->all('SELECT * FROM staff ORDER BY username') as $account) {
-            $rows[] = [$this->e($account['username']), $this->e($account['role']), $this->e($account['boards']),
-                $this->action('staff-remove', 'Remove', ['id' => $account['id']])];
+            $rows[] = [$this->e($account['username']), $roles[$account['role']] ?? '', $this->e($account['boards']),
+                $this->action('staff-remove', $this->t('Remove'), ['id' => $account['id']])];
         }
         $form = $this->form('admin/action',
-            '<label>Username <input name="username" required></label><label>Password (leave empty to keep) <input type="password" name="password" autocomplete="new-password"></label>'
-            . '<label>Role <select name="role"><option value="janitor">Janitor</option><option value="moderator">Moderator</option><option value="admin">Admin</option></select></label>'
-            . '<label>Boards (* or a list like a,tech) <input name="boards" value="*"></label><button>Save account</button>',
+            "<label>{$this->t('Username')} <input name=\"username\" required></label><label>{$this->t('Password (leave empty to keep)')} <input type=\"password\" name=\"password\" autocomplete=\"new-password\"></label>"
+            . "<label>{$this->t('Role')} <select name=\"role\">{$this->options($roles)}</select></label>"
+            . "<label>{$this->t('Boards (* or a list like a,tech)')} <input name=\"boards\" value=\"*\"></label><button>{$this->t('Save account')}</button>",
             ['do' => 'staff-save'], 'stack');
-        return $this->box('Staff', $this->table(['Username', 'Role', 'Boards', ''], $rows, 'No accounts.'))
-            . $this->box('Add or change an account', $form, 'narrow');
+        return $this->box($this->t('Staff'), $this->table([$this->t('Username'), $this->t('Role'), $this->t('Boards'), ''], $rows, $this->t('No accounts.')))
+            . $this->box($this->t('Add or change an account'), $form, 'narrow');
     }
 
     private function text(array $staff): string
     {
-        $this->demandManage($staff);
-        $fields = "<label>Site name <input name=\"site\" value=\"{$this->e($this->app->setting('site', 'Channel'))}\"></label>";
-        foreach (['news' => 'News (front page and boards)', 'rules' => 'Rules', 'faq' => 'FAQ'] as $key => $label) {
+        $this->demand($staff, 'manage');
+        $fields = "<label>{$this->t('Site name')} <input name=\"site\" value=\"{$this->e($this->app->setting('site', 'Channel'))}\"></label>";
+        foreach (['news' => $this->t('News (front page and boards)'), 'rules' => $this->t('Rules'), 'faq' => $this->t('FAQ')] as $key => $label) {
             $fields .= "<label>$label <textarea name=\"$key\" rows=\"8\">{$this->e($this->app->setting($key))}</textarea></label>";
         }
-        return $this->box('Site text', $this->form('admin/action', "$fields<button>Save</button>", ['do' => 'text-save'], 'stack'), 'narrow');
+        return $this->box($this->t('Site text'), $this->form('admin/action', "$fields<button>{$this->t('Save')}</button>", ['do' => 'text-save'], 'stack'), 'narrow');
+    }
+
+    private function settings(array $staff): string
+    {
+        $this->demand($staff, 'manage');
+        $languages = array_map($this->e(...), Lang::available());
+        $providers = [];
+        $keys = [];
+        foreach ($this->app->captcha->providers() as $id => $provider) {
+            $providers[$id] = $this->e($provider['name']);
+            if (isset($provider['keys']) && str_starts_with($provider['keys'], 'https://')) {
+                $keys[] = "<a href=\"{$this->e($provider['keys'])}\" target=\"_blank\" rel=\"noopener noreferrer\">{$this->e($provider['name'])}</a>";
+            }
+        }
+        $secret = $this->app->setting('captcha_secret_key') !== '' ? $this->t('Saved. Leave empty to keep it.') : '';
+        $database = $this->app->geo->available()
+            ? $this->t('A country database is installed.')
+            : $this->t('No country database found. Put a .mmdb country file at data/geoip.mmdb.');
+        $fields = "<label>{$this->t('Default language')} <select name=\"language\">{$this->options($languages, $this->app->setting('language', 'en'))}</select></label><hr>"
+            . "<label>{$this->t('Verification service')} <select name=\"captcha_provider\">{$this->options($providers, $this->app->captcha->active()['id'])}</select></label>"
+            . "<label>{$this->t('Site key')} <input name=\"captcha_site_key\" value=\"{$this->e($this->app->setting('captcha_site_key'))}\" autocomplete=\"off\"></label>"
+            . "<label>{$this->t('Secret key')} <input type=\"password\" name=\"captcha_secret_key\" autocomplete=\"new-password\" placeholder=\"$secret\"></label>"
+            . "<p><small>{$this->t('Get keys from:')} " . implode(', ', $keys) . ". {$this->t('Turn verification on or off for each board under Boards.')}</small></p><hr>"
+            . "<p>$database</p><label>{$this->t('Country header set by your proxy (optional)')} <input name=\"country_header\" value=\"{$this->e($this->app->setting('country_header'))}\" placeholder=\"CF-IPCountry\">"
+            . "<small>{$this->t('Only fill this in if every visitor comes through that proxy. Otherwise visitors could fake their country.')}</small></label>"
+            . "<button>{$this->t('Save')}</button>";
+        return $this->box($this->t('Settings'), $this->form('admin/action', $fields, ['do' => 'settings-save'], 'stack'), 'narrow');
     }
 
     private function filters(array $staff): string
     {
-        $this->demandManage($staff);
+        $this->demand($staff, 'manage');
+        $actions = ['replace' => $this->t('Replace'), 'reject' => $this->t('Reject the post'), 'ban' => $this->t('Ban the poster')];
         $rows = [];
         foreach ($this->app->db->all('SELECT * FROM filters ORDER BY id') as $filter) {
-            $rows[] = [$this->e($filter['pattern']), $this->e($filter['action']), $this->e($filter['replacement']),
-                $this->action('filter-remove', 'Remove', ['id' => $filter['id']])];
+            $rows[] = [$this->e($filter['pattern']), $actions[$filter['action']] ?? '', $this->e($filter['replacement']),
+                $this->action('filter-remove', $this->t('Remove'), ['id' => $filter['id']])];
         }
         $form = $this->form('admin/action',
-            '<label>Phrase <input name="pattern" required></label><label>Action <select name="action"><option value="replace">Replace</option><option value="reject">Reject the post</option><option value="ban">Ban the poster</option></select></label>'
-            . '<label>Replacement <input name="replacement"></label><button>Add filter</button>', ['do' => 'filter-add'], 'stack');
-        return $this->box('Word filters', $this->table(['Phrase', 'Action', 'Replacement', ''], $rows, 'No filters.'))
-            . $this->box('New filter', $form, 'narrow');
+            "<label>{$this->t('Phrase')} <input name=\"pattern\" required></label><label>{$this->t('Action')} <select name=\"action\">{$this->options($actions)}</select></label>"
+            . "<label>{$this->t('Replacement')} <input name=\"replacement\"></label><button>{$this->t('Add filter')}</button>", ['do' => 'filter-add'], 'stack');
+        return $this->box($this->t('Word filters'), $this->table([$this->t('Phrase'), $this->t('Action'), $this->t('Replacement'), ''], $rows, $this->t('No filters.')))
+            . $this->box($this->t('New filter'), $form, 'narrow');
     }
 
     private function log(): string
     {
         $rows = array_map(fn ($entry) => [date('Y-m-d H:i:s', $entry['time']), $this->e($entry['staff']),
             $this->e($entry['action']), $this->e($entry['detail'])], $this->app->mod->log());
-        return $this->box('Action log', $this->table(['Time', 'Staff', 'Action', 'Detail'], $rows, 'Nothing yet.'));
+        return $this->box($this->t('Action log'), $this->table([$this->t('Time'), $this->t('Staff'), $this->t('Action'), $this->t('Detail')], $rows, $this->t('Nothing yet.')));
     }
 }

@@ -25,12 +25,21 @@ final class Web
                     $this->redirect($this->base . ($this->rewritten ? 'install' : 'index.php?/install'));
                     return;
                 }
+                $wanted = (string) ($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '');
+                Lang::set(preg_match('/^[a-z]{2}/', $wanted, $m) ? $m[0] : 'en');
                 (new Installer($this->root, $this->base, $this->rewritten))->handle();
                 return;
             }
             $config = require $config;
             $db = new Db($config['dsn'], $config['db_user'] ?? null, $config['db_password'] ?? null);
             $this->app = new App($db, $config + ['base' => $this->base, 'uploads' => "{$this->root}/public/uploads"]);
+            if ($this->app->setting('version') !== App::VERSION) {
+                $db->install(); // Brings an older database up to date.
+                $this->app->setSetting('version', App::VERSION);
+            }
+            $cookie = $_COOKIE['channel_lang'] ?? null;
+            Lang::set(is_string($cookie) ? $cookie : $this->app->setting('language', 'en'));
+            $this->headers($this->app->captcha->active());
             $this->view = new View($this->app, $this->staff());
             $this->maintain();
             if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -41,17 +50,20 @@ final class Web
             $this->fail($e);
         } catch (Throwable $e) {
             error_log('Channel: ' . $e);
-            $this->fail(new UserError('Something went wrong on the server. Please try again.', 500));
+            $this->fail(new UserError(__('Something went wrong on the server. Please try again.'), 500));
         }
     }
 
-    private function headers(): void
+    /** A third-party verification service is allowed in only while it is selected. */
+    private function headers(array $captcha = []): void
     {
         header_remove('X-Powered-By');
-        header("Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; "
-            . "style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'");
+        $extra = isset($captcha['origins']) ? ' ' . implode(' ', preg_grep('~^https://[A-Za-z0-9.*-]+(:\d+)?$~', $captcha['origins'])) : '';
+        header("Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:$extra; media-src 'self' blob:; "
+            . "script-src 'self'$extra; frame-src 'self'$extra; connect-src 'self'$extra; "
+            . "style-src 'self' 'unsafe-inline'$extra; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'");
         header('X-Content-Type-Options: nosniff');
-        header('Referrer-Policy: same-origin');
+        header('Referrer-Policy: ' . ($extra === '' ? 'same-origin' : 'strict-origin-when-cross-origin'));
     }
 
     /** Works out where Channel is installed and which page was asked for. */
@@ -105,7 +117,7 @@ final class Web
             $foreign = $foreign || strcasecmp($host, $_SERVER['HTTP_HOST'] ?? '') !== 0;
         }
         if ($foreign) {
-            throw new UserError('That request came from another site and was refused.', 403);
+            throw new UserError(__('That request came from another site and was refused.'), 403);
         }
     }
 
@@ -131,7 +143,7 @@ final class Web
     private function needPost(): void
     {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            throw new UserError('That page only accepts form submissions.', 405);
+            throw new UserError(__('That page only accepts form submissions.'), 405);
         }
     }
 
@@ -160,7 +172,7 @@ final class Web
         }
         http_response_code($e->status);
         if (isset($this->view)) {
-            $link = $e instanceof Banned ? [$this->app->url('banned'), 'See the details'] : null;
+            $link = $e instanceof Banned ? [$this->app->url('banned'), __('See the details')] : null;
             echo $this->view->message($e->getMessage(), $link);
         } else {
             echo '<!doctype html><meta charset="utf-8"><title>Error</title><p>' . Format::e($e->getMessage());
@@ -175,6 +187,7 @@ final class Web
             $path === '' => print $this->view->home(),
             $path === 'rules', $path === 'faq' => print $this->view->text($path),
             $path === 'boards.json' => $this->json(Api::boards($this->app)),
+            preg_match('~^language/([A-Za-z-]{2,5})$~', $path, $l) === 1 => $this->language($l[1]),
             $path === 'captcha' => $this->captcha(),
             $path === 'post' => $this->submit(),
             $path === 'delete' => $this->delete(),
@@ -182,7 +195,7 @@ final class Web
             $path === 'admin', str_starts_with($path, 'admin/') => $this->admin(),
             preg_match('~^report/([a-z0-9]+)/(\d{1,12})$~', $path, $m) === 1 => $this->report($m[1], (int) $m[2]),
             preg_match('~^([a-z0-9]{1,10})(/.*)?$~', $path, $m) === 1 => $this->board($boards->require($m[1]), $m[2] ?? null),
-            default => throw new UserError('That page does not exist.', 404),
+            default => throw new UserError(__('That page does not exist.'), 404),
         };
     }
 
@@ -201,13 +214,19 @@ final class Web
             if (isset($m[2])) {
                 $this->cached(Api::thread($this->app, $id, (int) $m[1]));
             } else {
-                $thread = $this->app->boards->thread($id, (int) $m[1]) ?? throw new UserError('That thread does not exist.', 404);
-                echo $this->view->thread($board, $thread, $this->password());
+                $thread = $this->app->boards->thread($id, (int) $m[1]);
+                if ($thread) {
+                    echo $this->view->thread($board, $thread, $this->password());
+                } elseif ($moved = $this->app->boards->movedTo($id, (int) $m[1])) {
+                    $this->redirect($this->app->boards->link(...$moved) ?? $this->app->url("{$moved[0]}/"));
+                } else {
+                    throw new UserError(__('That thread does not exist.'), 404);
+                }
             }
         } elseif (preg_match('~^/(\d{0,4})$~', $rest, $m)) {
             echo $this->view->board($board, $this->app->boards->index($board, $m[1] === '' ? 1 : (int) $m[1]), $this->password());
         } else {
-            throw new UserError('That page does not exist.', 404);
+            throw new UserError(__('That page does not exist.'), 404);
         }
     }
 
@@ -248,7 +267,7 @@ final class Web
     {
         $this->needPost();
         if (!$_POST) {
-            throw new UserError('Nothing was received. The upload may be larger than the server allows.', 413);
+            throw new UserError(__('Nothing was received. The upload may be larger than the server allows.'), 413);
         }
         $boardId = $this->input('board');
         $board = $this->app->boards->require($boardId);
@@ -256,8 +275,8 @@ final class Web
         $this->app->mod->enforceBan($this->ip(), $boardId);
         if ($board['captcha'] && !$this->app->mod->can($staff, 'delete', $boardId)) {
             $this->startSession();
-            if (!Captcha::check($this->input('captcha'))) {
-                throw new UserError('The verification code was wrong. Please try the new one.');
+            if (!$this->app->captcha->verify($_POST, $this->ip())) {
+                throw new UserError(__('Verification failed. Please try again.'));
             }
         }
 
@@ -265,16 +284,16 @@ final class Web
         $upload = $_FILES['file'] ?? null;
         $error = $upload['error'] ?? UPLOAD_ERR_NO_FILE;
         if ($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE) {
-            throw new UserError('File is larger than the server allows.', 413);
+            throw new UserError(__('File is larger than the server allows.'), 413);
         }
         if ($error === UPLOAD_ERR_OK && is_string($upload['tmp_name']) && is_uploaded_file($upload['tmp_name'])) {
             $file = ['path' => $upload['tmp_name'], 'name' => $upload['name']];
         } elseif ($error !== UPLOAD_ERR_NO_FILE) {
-            throw new UserError('The file did not upload properly. Please try again.');
+            throw new UserError(__('The file did not upload properly. Please try again.'));
         }
 
         $resto = (int) $this->input('resto');
-        [$thread, $no] = $this->app->posting->create($boardId, $resto > 0 ? $resto : null, $_POST, $file, $this->ip(), $staff);
+        [$thread, $no] = $this->app->posting->create($boardId, $resto > 0 ? $resto : null, $_POST, $file, $this->ip(), $staff, $this->countryHeader());
         $password = $this->input('password');
         if ($password !== '' && strlen($password) <= 64) {
             $this->remember($password);
@@ -286,13 +305,35 @@ final class Web
         }
     }
 
+    /** The country reported by a proxy, only if an admin named the header to trust. */
+    private function countryHeader(): string
+    {
+        $header = $this->app->setting('country_header');
+        $value = $header === '' ? '' : ($_SERVER['HTTP_' . strtoupper(str_replace('-', '_', $header))] ?? '');
+        return is_string($value) ? $value : '';
+    }
+
+    /** Remembers a visitor's language and returns them to the page they were on. */
+    private function language(string $code): void
+    {
+        if (isset(Lang::available()[$code])) {
+            setcookie('channel_lang', $code, ['expires' => time() + 31536000, 'path' => $this->base, 'samesite' => 'Lax']);
+        }
+        $back = (string) ($_SERVER['HTTP_REFERER'] ?? '');
+        $path = (string) parse_url($back, PHP_URL_PATH);
+        $query = (string) parse_url($back, PHP_URL_QUERY);
+        // Only ever return to a path on this site.
+        $safe = str_starts_with($path, $this->base) && !str_starts_with($path, '//') && !str_contains($path . $query, '\\');
+        $this->redirect($safe ? $path . (str_starts_with($query, '/') ? "?$query" : '') : $this->base);
+    }
+
     private function delete(): void
     {
         $this->needPost();
         $board = $this->app->boards->require($this->input('board'))['id'];
         $ids = array_slice(array_filter(array_map('intval', array_filter((array) ($_POST['ids'] ?? []), 'is_scalar'))), 0, 50);
         if (!$ids) {
-            throw new UserError('Tick the box beside a post first.');
+            throw new UserError(__('Tick the box beside a post first.'));
         }
         if ($this->input('action') === 'report') {
             $this->redirect($this->app->url("report/$board/{$ids[0]}"));
@@ -321,10 +362,10 @@ final class Web
         $this->app->boards->require($board);
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->app->mod->report($board, $no, $this->input('reason'), $this->ip());
-            echo $this->view->message('Report sent. Thank you.', [$this->app->url("$board/"), "Back to /$board/"]);
+            echo $this->view->message(__('Report sent. Thank you.'), [$this->app->url("$board/"), __('Back to /{board}/', ['board' => $board])]);
             return;
         }
-        $this->app->boards->post($board, $no) ?? throw new UserError('That post does not exist.', 404);
+        $this->app->boards->post($board, $no) ?? throw new UserError(__('That post does not exist.'), 404);
         echo $this->view->report($board, $no);
     }
 
@@ -334,10 +375,10 @@ final class Web
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (isset($_POST['understood'])) {
                 $this->app->mod->acknowledge($this->ip());
-                $note = 'Thank you. You can post again.';
+                $note = __('Thank you. You can post again.');
             } else {
                 $this->app->mod->appeal((int) $this->input('id'), $this->ip(), $this->input('appeal'));
-                $note = 'Your appeal has been sent.';
+                $note = __('Your appeal has been sent.');
             }
         }
         echo $this->view->banned($this->app->mod->activeBans($this->ip()), $note);
