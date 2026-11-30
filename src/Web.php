@@ -104,7 +104,8 @@ final class Web
             return null;
         }
         $this->startSession();
-        return isset($_SESSION['staff']) ? $this->app->mod->staffById($_SESSION['staff']) : null;
+        $staff = isset($_SESSION['staff']) ? $this->app->mod->staffById($_SESSION['staff']) : null;
+        return $staff && hash_equals(Mod::fingerprint($staff), $_SESSION['auth'] ?? '') ? $staff : null;
     }
 
     private function checkOrigin(): void
@@ -173,7 +174,7 @@ final class Web
         http_response_code($e->status);
         if (isset($this->view)) {
             $link = $e instanceof Banned ? [$this->app->url('banned'), __('See the details')] : null;
-            echo $this->view->message($e->getMessage(), $link);
+            echo $this->view->message($e->getMessage(), $link, $this->previous());
         } else {
             echo '<!doctype html><meta charset="utf-8"><title>Error</title><p>' . Format::e($e->getMessage());
         }
@@ -319,12 +320,17 @@ final class Web
         if (isset(Lang::available()[$code])) {
             setcookie('channel_lang', $code, ['expires' => time() + 31536000, 'path' => $this->base, 'samesite' => 'Lax']);
         }
+        $this->redirect($this->previous() ?? $this->base);
+    }
+
+    /** The page the visitor came from, only ever as a path on this site. */
+    private function previous(): ?string
+    {
         $back = (string) ($_SERVER['HTTP_REFERER'] ?? '');
         $path = (string) parse_url($back, PHP_URL_PATH);
         $query = (string) parse_url($back, PHP_URL_QUERY);
-        // Only ever return to a path on this site.
         $safe = str_starts_with($path, $this->base) && !str_starts_with($path, '//') && !str_contains($path . $query, '\\');
-        $this->redirect($safe ? $path . (str_starts_with($query, '/') ? "?$query" : '') : $this->base);
+        return $safe ? $path . (str_starts_with($query, '/') ? "?$query" : '') : null;
     }
 
     private function delete(): void
@@ -354,7 +360,11 @@ final class Web
                 $this->app->posting->deleteOwn($board, $no, $this->input('password'), $fileOnly);
             }
         }
-        $this->redirect($this->app->url("$board/"));
+        if ($this->wantsJson()) {
+            $this->json(['ok' => true]);
+        } else {
+            $this->redirect($this->app->url("$board/"));
+        }
     }
 
     private function report(string $board, int $no): void

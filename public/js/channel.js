@@ -111,6 +111,7 @@
         items.push(item);
       };
       if (hide) add(hide.label(), hide.toggle);
+      if (mine().includes(no)) add(t('Delete my post'), () => deleteOwn(container, no, opening));
       if (opening && on('watcher')) add(watched()[`${board}/${threadNo}`] ? t('Unwatch thread') : t('Watch thread'), () => toggleWatch(threadNo, container));
       const menu = el('div', { className: 'postMenu' }, ...items);
       const at = button.getBoundingClientRect();
@@ -120,6 +121,24 @@
       button.setAttribute('aria-expanded', 'true');
     });
     info.append(button);
+  }
+
+  /** Deletes one of the visitor's own posts using the password kept for them. */
+  async function deleteOwn(container, no, opening) {
+    if (!confirm(t('This cannot be undone. Continue?'))) return;
+    const cookie = document.cookie.match(/(?:^|; )channel_password=([^;]*)/);
+    const password = $('#postForm [name=password]')?.value || (cookie ? decodeURIComponent(cookie[1]) : '');
+    const body = new URLSearchParams({ board, password, action: 'delete' });
+    body.append('ids[]', no);
+    try {
+      const response = await fetch(base + 'delete', { method: 'POST', body, headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      if (opening && thread) location.href = `${base}${board}/`;
+      else (opening ? container.parentElement : container).remove();
+    } catch (e) {
+      alert(e.message || t('Posting failed.'));
+    }
   }
 
   function closeMenu() {
@@ -437,7 +456,7 @@
       $('.formRules', form)?.remove();
       form.elements.comment.value = '';
       $$('th', form).forEach((th) => th.remove());
-      const hints = { name: t('Name'), comment: t('Comment'), captcha: t('Type the code') };
+      const hints = { name: t('Name'), subject: t('Subject'), comment: t('Comment'), captcha: t('Type the code') };
       // Quick reply has no labels, so the Email hint has to name the field too.
       if (form.elements.options) form.elements.options.placeholder = `${t('Email')} ${t('[don\'t put your personal email in here.]')}`;
       for (const [field, hint] of Object.entries(hints)) if (form.elements[field]) form.elements[field].placeholder ||= hint;
@@ -652,6 +671,16 @@
   document.addEventListener('click', async (event) => {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const target = event.target;
+    const risky = target.closest('[data-confirm]');
+    if (risky && !confirm(risky.dataset.confirm)) {
+      event.preventDefault();
+      return;
+    }
+    if (target.closest('[data-back]') && history.length > 1) {
+      event.preventDefault();
+      history.back();
+      return;
+    }
     if (!target.closest('.menuButton, .postMenu')) closeMenu();
     const thumb = target.closest('.fileThumb');
     if (thumb && !target.closest('video, button')) {

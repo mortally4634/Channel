@@ -182,8 +182,6 @@ return [
             'Segundos entre hilos nuevos',
         'Seconds between replies' =>
             'Segundos entre respuestas',
-        'Largest file in bytes' =>
-            'Tamaño máximo de archivo en bytes',
         'Days kept in archive' =>
             'Días en el archivo',
         'Not safe for work' =>
@@ -866,5 +864,57 @@ return [
             'Terminar',
         'Discard this Oekaki?' =>
             '¿Descartar este Oekaki?',
+        'This cannot be undone. Continue?' =>
+            'Esto no se puede deshacer. ¿Continuar?',
+        'formula' =>
+            'fórmula',
+        'Your current password is wrong.' =>
+            'Tu contraseña actual es incorrecta.',
+        'The two new passwords do not match.' =>
+            'Las dos contraseñas nuevas no coinciden.',
+        'My password' =>
+            'Mi contraseña',
+        'Deleted.' =>
+            'Borrado.',
+        'Ban saved.' =>
+            'Expulsión guardada.',
+        'Ban lifted.' =>
+            'Expulsión levantada.',
+        'Thread moved.' =>
+            'Hilo movido.',
+        'Your password has been changed.' =>
+            'Se ha cambiado tu contraseña.',
+        'Saved.' =>
+            'Guardado.',
+        'Change it now' =>
+            'Cámbiala ahora',
+        'Your password is weak. {link}.' =>
+            'Tu contraseña es débil. {link}.',
+        'Give your site a name' =>
+            'Ponle nombre a tu sitio',
+        'Write your rules' =>
+            'Escribe tus reglas',
+        'Add another staff member' =>
+            'Añade a otra persona al equipo',
+        'Getting started' =>
+            'Primeros pasos',
+        'Add or change boards' =>
+            'Añadir o cambiar tablones',
+        'Current password' =>
+            'Contraseña actual',
+        'New password' =>
+            'Contraseña nueva',
+        'New password again' =>
+            'Repite la contraseña nueva',
+        'Other devices signed in to this account will be signed out.' =>
+            'Se cerrará la sesión en los demás dispositivos de esta cuenta.',
+        'Change password' =>
+            'Cambiar contraseña',
+        'Largest file in megabytes' =>
+            'Tamaño máximo de archivo en megabytes',
+        'Go back' =>
+            'Volver atrás',
+        'Delete my post' =>
+            'Borrar mi mensaje',
     ],
 ];

@@ -14,7 +14,7 @@ final class Lang
         'Hide buttons', 'Let the post menu hide threads and posts.', 'Thread watcher', 'Keep a list of threads and see new replies.',
         'Image hover', 'Hovering a thumbnail shows the full image.', 'Auto-update threads', 'Check for new replies without pressing Update.',
         'Keyboard shortcuts', 'Press ? to see them.', '(You)', '(OP)', 'just now', '{n} minutes ago', '{n} hours ago', '{n} days ago',
-        'Post menu', 'Report post', 'Hide post', 'Show post', 'Hide thread', 'Show thread', 'Watch thread', 'Unwatch thread',
+        'Post menu', 'Report post', 'Delete my post', 'This cannot be undone. Continue?', 'Subject', 'Hide post', 'Show post', 'Hide thread', 'Show thread', 'Watch thread', 'Unwatch thread',
         'Close video', 'Chosen file', '1 minute ago', '1 hour ago', '1 day ago', '1 new post', 'The server sent an unreadable reply.', 'Posting failed.',
         'Could not reach the server. Your comment is still here.', 'Reply to thread No.{n}', 'Name', 'Email', '[don\'t put your personal email in here.]', 'Comment',
         'Type the code', 'Close', 'Settings', 'Save and reload', 'Update thread', 'Expand or shrink all images',

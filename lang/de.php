@@ -182,8 +182,6 @@ return [
             'Sekunden zwischen neuen Threads',
         'Seconds between replies' =>
             'Sekunden zwischen Antworten',
-        'Largest file in bytes' =>
-            'Maximale Dateigröße in Bytes',
         'Days kept in archive' =>
             'Tage im Archiv',
         'Not safe for work' =>
@@ -866,5 +864,57 @@ return [
             'Fertig',
         'Discard this Oekaki?' =>
             'Dieses Oekaki verwerfen?',
+        'This cannot be undone. Continue?' =>
+            'Das lässt sich nicht rückgängig machen. Fortfahren?',
+        'formula' =>
+            'Formel',
+        'Your current password is wrong.' =>
+            'Dein aktuelles Passwort ist falsch.',
+        'The two new passwords do not match.' =>
+            'Die beiden neuen Passwörter stimmen nicht überein.',
+        'My password' =>
+            'Mein Passwort',
+        'Deleted.' =>
+            'Gelöscht.',
+        'Ban saved.' =>
+            'Sperre gespeichert.',
+        'Ban lifted.' =>
+            'Sperre aufgehoben.',
+        'Thread moved.' =>
+            'Thread verschoben.',
+        'Your password has been changed.' =>
+            'Dein Passwort wurde geändert.',
+        'Saved.' =>
+            'Gespeichert.',
+        'Change it now' =>
+            'Jetzt ändern',
+        'Your password is weak. {link}.' =>
+            'Dein Passwort ist schwach. {link}.',
+        'Give your site a name' =>
+            'Gib deiner Seite einen Namen',
+        'Write your rules' =>
+            'Schreibe deine Regeln',
+        'Add another staff member' =>
+            'Füge ein weiteres Teammitglied hinzu',
+        'Getting started' =>
+            'Erste Schritte',
+        'Add or change boards' =>
+            'Boards hinzufügen oder ändern',
+        'Current password' =>
+            'Aktuelles Passwort',
+        'New password' =>
+            'Neues Passwort',
+        'New password again' =>
+            'Neues Passwort wiederholen',
+        'Other devices signed in to this account will be signed out.' =>
+            'Andere Geräte, die mit diesem Konto angemeldet sind, werden abgemeldet.',
+        'Change password' =>
+            'Passwort ändern',
+        'Largest file in megabytes' =>
+            'Maximale Dateigröße in Megabyte',
+        'Go back' =>
+            'Zurückgehen',
+        'Delete my post' =>
+            'Meinen Beitrag löschen',
     ],
 ];

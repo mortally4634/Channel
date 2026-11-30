@@ -1,6 +1,6 @@
 # Security policy
 
-This document describes version **1.0.4**. Channel has automated tests but **has
+This document describes version **1.0.5**. Channel has automated tests but **has
 not had an independent security review or penetration test**. Treat it
 accordingly.
 
@@ -111,7 +111,9 @@ service by sheer volume; and the limitations already listed below.
   headers.
 - Staff session cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` when PHP knows
   the connection is HTTPS. The session ID changes at login.
-- Removing a staff account or changing its role takes effect at once.
+- Removing a staff account or changing its role takes effect at once. Changing a
+  password signs out the account's other sessions.
+- Staff change their own password under **My password**, giving the current one.
 
 **Secrets**
 - Staff and deletion passwords are stored with PHP's `password_hash`. Staff
@@ -151,8 +153,6 @@ Be aware of these before you run a public site.
   limit. Without a need for video, leave FFmpeg uninstalled.
 
 **Staff and sessions**
-- Changing a password does not end that account's other sessions. Remove and
-  recreate the account, or clear PHP's session files.
 - There is no idle timeout beyond PHP's session settings.
 - A moderator limited to certain boards can still see site-wide bans, including
   their addresses.
@@ -233,8 +233,8 @@ Before opening to the public:
    repository, and anything in `captcha/`).
 4. Reinstall the program files from a clean copy. Update everything.
 5. Change every staff password (see the README to reset from the command line), the
-   database password, and verification keys. Remove unknown accounts. Clear PHP
-   sessions or restart the container.
+   database password, and verification keys. Remove unknown accounts. A password
+   change signs that account out everywhere.
 6. If the secret in `data/config.php` may be exposed, replace it with a new random
    value. Secure tripcodes and poster IDs will change.
 7. Tell affected people and any authority your law requires, then publish what

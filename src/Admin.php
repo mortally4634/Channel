@@ -46,6 +46,8 @@ final class Admin
             $staff = $this->app->mod->login($this->input('username'), (string) ($_POST['password'] ?? ''), $ip);
             session_regenerate_id(true);
             $_SESSION['staff'] = $staff['id'];
+            $_SESSION['auth'] = Mod::fingerprint($staff);
+            $_SESSION['weak'] = strlen((string) ($_POST['password'] ?? '')) < 10;
             $_SESSION['token'] = bin2hex(random_bytes(24));
             $this->redirect('admin');
             return;
@@ -71,7 +73,9 @@ final class Admin
                 return;
             }
             if ($page === 'action') {
-                $this->redirect($this->act($staff));
+                $next = $this->act($staff);
+                $_SESSION['flash'] = $this->done($this->input('do'));
+                $this->redirect($next);
                 return;
             }
             // Searches are posted so that addresses never appear in web server logs.
@@ -80,7 +84,8 @@ final class Admin
             }
         }
         $content = match (true) {
-            $page === '' => $this->reports($staff),
+            $page === '' => $this->welcome($staff) . $this->reports($staff),
+            $page === 'password' => $this->password(),
             $page === 'search' => $this->search($staff, $posting),
             $page === 'bans' => $this->bans($staff),
             $page === 'boards' => $this->boards($staff),
@@ -101,7 +106,7 @@ final class Admin
                 'filters' => $this->t('Filters'), 'settings' => $this->t('Settings')];
         }
         $links = '';
-        foreach ($menu + ['log' => $this->t('Log')] as $path => $label) {
+        foreach ($menu + ['log' => $this->t('Log'), 'password' => $this->t('My password')] as $path => $label) {
             $links .= "[<a href=\"{$this->u(rtrim("admin/$path", '/'))}\">$label</a>] ";
         }
         $logout = $this->form('admin/logout', '<button>' . $this->t('Log out {name}', ['name' => $this->e($staff['username'])]) . '</button>');
@@ -124,7 +129,9 @@ final class Admin
 
     private function action(string $do, string $label, array $hidden = []): string
     {
-        return $this->form('admin/action', "<button>$label</button>", ['do' => $do] + $hidden);
+        $confirm = in_array($do, ['delete', 'delete-file', 'block-file', 'delete-poster', 'staff-remove', 'unban'], true)
+            ? " data-confirm=\"{$this->t('This cannot be undone. Continue?')}\"" : '';
+        return $this->form('admin/action', "<button$confirm>$label</button>", ['do' => $do] + $hidden);
     }
 
     private function options(array $options, string $selected = ''): string
@@ -156,6 +163,55 @@ final class Admin
         }
     }
 
+    /** What to tell the staff member once an action has worked. */
+    private function done(string $action): string
+    {
+        return match ($action) {
+            'delete', 'delete-poster', 'block-file' => __('Deleted.'),
+            'delete-file' => __('File deleted.'),
+            'ban', 'ban-address' => __('Ban saved.'),
+            'unban' => __('Ban lifted.'),
+            'move' => __('Thread moved.'),
+            'password' => __('Your password has been changed.'),
+            default => __('Saved.'),
+        };
+    }
+
+    /** Warnings and first steps shown above the report queue. */
+    private function welcome(array $staff): string
+    {
+        $html = '';
+        if (!empty($_SESSION['weak'])) {
+            $link = "<a href=\"{$this->u('admin/password')}\">{$this->t('Change it now')}</a>";
+            $html .= '<div class="notice warning" role="alert">' . $this->t('Your password is weak. {link}.', ['link' => $link]) . '</div>';
+        }
+        $todo = $this->app->mod->todo();
+        if (!$this->app->mod->can($staff, 'manage') || !in_array(false, $todo, true)) {
+            return $html;
+        }
+        $steps = [
+            'site' => ['admin/text', $this->t('Give your site a name')],
+            'rules' => ['admin/text', $this->t('Write your rules')],
+            'staff' => ['admin/staff', $this->t('Add another staff member')],
+        ];
+        $items = '';
+        foreach ($steps as $key => [$page, $label]) {
+            $items .= $todo[$key] ? "<li class=\"done\">&#10003; <s>$label</s></li>" : "<li>&#9744; <a href=\"{$this->u($page)}\">$label</a></li>";
+        }
+        return $html . $this->box($this->t('Getting started'), "<ul class=\"checklist\">$items</ul>"
+            . "<p><a href=\"{$this->u('admin/boards')}\">{$this->t('Add or change boards')}</a></p>", 'narrow');
+    }
+
+    private function password(): string
+    {
+        $field = fn (string $name, string $label, string $kind) => "<label>$label <input type=\"password\" name=\"$name\" required autocomplete=\"$kind\"></label>";
+        return $this->box($this->t('My password'), $this->form('admin/action',
+            $field('current', $this->t('Current password'), 'current-password') . $field('new', $this->t('New password'), 'new-password')
+            . $field('again', $this->t('New password again'), 'new-password')
+            . "<small>{$this->t('At least 10 characters.')} {$this->t('Other devices signed in to this account will be signed out.')}</small><button>{$this->t('Change password')}</button>",
+            ['do' => 'password'], 'stack'), 'narrow');
+    }
+
     /** Carries out one staff action and returns the page to show next. */
     private function act(array $staff): string
     {
@@ -165,6 +221,13 @@ final class Admin
         $days = (float) $this->input('days');
         $expires = $days > 0 ? time() + (int) (min($days, 36500) * 86400) : null;
         switch ($this->input('do')) {
+            case 'password':
+                $mod->changePassword($staff, (string) ($_POST['current'] ?? ''), (string) ($_POST['new'] ?? ''), (string) ($_POST['again'] ?? ''));
+                // Keep this session; every other one no longer matches.
+                session_regenerate_id(true);
+                $_SESSION['auth'] = Mod::fingerprint($mod->staffById($staff['id']));
+                $_SESSION['weak'] = false;
+                return 'admin';
             case 'delete':
                 $mod->delete($staff, $board, $no, false);
                 return "$board/";
@@ -207,6 +270,10 @@ final class Admin
                 foreach (Boards::DEFAULTS as $key => $default) {
                     $settings[$key] = is_bool($default) ? isset($_POST[$key]) : ($_POST[$key] ?? $default);
                 }
+                // Sizes are entered in megabytes and stored in bytes.
+                if (is_numeric($_POST['max_file_mb'] ?? null)) {
+                    $settings['max_file'] = (int) round(min((float) $_POST['max_file_mb'], 100000) * 1048576);
+                }
                 $this->app->boards->save($this->input('id'), ['title' => $this->input('title'), 'category' => $this->input('category')], $settings);
                 $mod->record($staff, 'save board', "/{$this->input('id')}/");
                 return 'admin/boards';
@@ -222,6 +289,9 @@ final class Admin
                 $this->demand($staff, 'manage');
                 $mod->saveStaff($this->input('username'), (string) ($_POST['password'] ?? ''), $this->input('role'), $this->input('boards'));
                 $mod->record($staff, 'save staff', $this->input('username'));
+                if (strcasecmp($this->input('username'), $staff['username']) === 0) {
+                    $_SESSION['auth'] = Mod::fingerprint($mod->staffById($staff['id']));
+                }
                 return 'admin/staff';
             case 'staff-remove':
                 $mod->removeStaff($staff, (int) $this->input('id'));
@@ -415,7 +485,7 @@ final class Admin
             'description' => $this->t('Description'), 'default_name' => $this->t('Default name'), 'per_page' => $this->t('Threads per page'),
             'pages' => $this->t('Pages'), 'bump_limit' => $this->t('Bump limit (replies)'), 'image_limit' => $this->t('Image limit'),
             'max_comment' => $this->t('Comment length'), 'thread_cooldown' => $this->t('Seconds between new threads'),
-            'reply_cooldown' => $this->t('Seconds between replies'), 'max_file' => $this->t('Largest file in bytes'),
+            'reply_cooldown' => $this->t('Seconds between replies'), 'max_file' => $this->t('Largest file in megabytes'),
             'archive_days' => $this->t('Days kept in archive'), 'nsfw' => $this->t('Not safe for work'),
             'forced_anon' => $this->t('Everyone is anonymous'), 'poster_ids' => $this->t('Show poster IDs'), 'spoilers' => $this->t('Allow spoilers'),
             'video' => $this->t('Allow WebM and MP4 (needs FFmpeg)'), 'captcha' => $this->t('Require verification'), 'flags' => $this->t('Show country flags'),
@@ -429,6 +499,11 @@ final class Admin
                 . "<label>{$this->t('Category')} <input name=\"category\" value=\"{$this->e($board['category'])}\"></label>";
             foreach (Boards::DEFAULTS as $key => $default) {
                 $value = $board[$key];
+                if ($key === 'max_file') {
+                    $megabytes = rtrim(rtrim(number_format($value / 1048576, 3, '.', ''), '0'), '.');
+                    $fields .= "<label>{$labels[$key]} <input name=\"max_file_mb\" value=\"$megabytes\" type=\"number\" min=\"0.1\" step=\"any\"></label>";
+                    continue;
+                }
                 $fields .= is_bool($default)
                     ? "<label class=\"check\"><input type=\"checkbox\" name=\"$key\" value=\"1\"" . ($value ? ' checked' : '') . "> {$labels[$key]}</label>"
                     : "<label>{$labels[$key]} <input name=\"$key\" value=\"{$this->e($value)}\"" . (is_int($default) ? ' type="number" min="0"' : '') . '></label>';
@@ -439,7 +514,7 @@ final class Admin
         foreach ($this->app->boards->all() as $board) {
             $remove = $this->form('admin/action',
                 '<label>' . $this->t('Type {board} to remove this board and everything on it', ['board' => "<b>{$board['id']}</b>"])
-                . " <input name=\"confirm\" required></label><button>{$this->t('Remove board')}</button>",
+                . " <input name=\"confirm\" required></label><button data-confirm=\"{$this->t('This cannot be undone. Continue?')}\">{$this->t('Remove board')}</button>",
                 ['do' => 'board-remove', 'id' => $board['id']], 'stack');
             $html .= "<details class=\"box narrow\"><summary>/{$board['id']}/ - {$this->e($board['title'])}</summary><div class=\"boxcontent\">{$form($board, false)}<hr>$remove</div></details>";
         }

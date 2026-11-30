@@ -877,14 +877,15 @@ php -r 'require "src/bootstrap.php"; $c = require "data/config.php"; $app = new 
 
 With Docker, put `docker compose exec -u www-data channel` in front. On a server,
 use `sudo -u www-data`. Your shell may remember the command, including the
-password, so change it afterwards in **Manage > Staff**.
+password, so change it afterwards under **Manage > My password**.
 
 ## Running your board
 
 Visitors type `sage` in the **Email** field to reply without bumping. Channel
 never stores or shows what is typed there. Staff can tick **Post with my capcode**.
 
-Log in at `/admin`. **Boards** adds boards and sets their limits and features.
+Log in at `/admin`. A **Getting started** list shows new owners what to do first,
+and **My password** changes your own password. **Boards** adds boards and sets their limits and features.
 **Staff** adds accounts. **Site text** edits the name, news, rules and FAQ.
 **Settings** sets the language, verification service and country header. While
 logged in, each post has a **Mod** link.

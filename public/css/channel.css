@@ -153,6 +153,14 @@ input[name=options]::placeholder { font-size: 8pt; }
 .drawOver { cursor: crosshair; touch-action: none; }
 .drawEnd { margin-left: auto; }
 
+/* Confirmations and first steps */
+.notice { max-width: 520px; margin: 8px auto; padding: 6px 12px; text-align: center; background: var(--panel); border: 1px solid var(--line); font-weight: bold; }
+.notice.warning { border-color: #c00; color: var(--subject); }
+.checklist { list-style: none; padding: 0; margin: 0; line-height: 1.9; }
+.checklist .done { opacity: .6; }
+.checklist s { background: none; color: inherit !important; text-decoration: line-through; }
+#quickReply label { white-space: nowrap; }
+
 /* Floating panels */
 .panel { position: fixed; z-index: 20; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(0,0,0,.25); max-height: 90vh; overflow: auto; }
 .panelHead { background: var(--head); color: var(--head-text); font-weight: bold; padding: 3px 6px; display: flex; justify-content: space-between; gap: 1em; cursor: move; touch-action: none; user-select: none; }

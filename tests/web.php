@@ -127,7 +127,7 @@ try {
     expect('own post deleted', 302, request('anon', '/delete', ['board' => 'test', 'ids' => ['2'], 'password' => 'pw2', 'action' => 'delete']));
     lacks('id="p2"', request('anon', '/test/thread/1')[1]);
 
-    $footer = 'Running <a href="https://github.com/mortally4634/Channel" rel="noopener" target="_blank">Channel</a> v1.0.4.';
+    $footer = 'Running <a href="https://github.com/mortally4634/Channel" rel="noopener" target="_blank">Channel</a> v1.0.5.';
     expect('footer names the version and project', 200, request('anon', '/'), $footer, 'NuKoma and the Channel developers');
 
     [$code, , $head] = request('reader', '/language/es', headers: ['Referer: http://127.0.0.1:8099/test/']);
@@ -211,6 +211,34 @@ try {
     expect('appeal', 200, request('anon', '/banned', ['id' => $m[1], 'appeal' => 'sorry']), 'appeal');
     expect('appeal reaches staff', 200, request('admin', '/admin/bans'), 'sorry');
     expect('log records actions', 200, request('admin', '/admin/log'), 'ban', 'boss');
+    $account = ['username' => 'boss', 'password' => 'long-password-1'];
+    expect('second device signs in', 302, request('laptop', '/admin/login', $account));
+    expect('dashboard shows first steps', 200, request('admin', '/admin'), 'Getting started', 'Write your rules');
+    expect('front page links staff to Manage', 200, request('admin', '/'), '>Manage</a>');
+    lacks('>Manage</a>', request('anon', '/')[1]);
+    expect('size entered in megabytes', 302, request('admin', '/admin/action', ['max_file_mb' => '2'] + $board + ['token' => token('admin')]));
+    expect('confirmation is shown', 200, request('admin', '/admin/boards'), 'role="status">Saved.', 'name="max_file_mb" value="2"');
+    lacks('role="status"', request('admin', '/admin/boards')[1]);
+    expect('size stored in bytes', 200, request('anon', '/boards.json'), '"max_filesize":2097152');
+    expect('password page', 200, request('admin', '/admin/password'), 'Current password');
+    $change = ['do' => 'password', 'current' => 'long-password-1', 'new' => 'long-password-2', 'again' => 'long-password-2'];
+    expect('wrong current password refused', 403, request('admin', '/admin/action', ['current' => 'nope'] + $change + ['token' => token('admin')]));
+    expect('password changed', 302, request('admin', '/admin/action', $change + ['token' => token('admin')]));
+    expect('this device stays signed in', 200, request('admin', '/admin/bans'));
+    expect('other devices are signed out', 403, request('laptop', '/admin/bans'));
+    expect('ban lifted', 302, request('admin', '/admin/action', ['do' => 'unban', 'id' => '1', 'token' => token('admin')]));
+    expect('own post can be deleted by script', 200, request('self', '/post', ['board' => 'test', 'resto' => '0', 'comment' => 'mine', 'password' => 'zz',
+        'file' => new CURLFile(image('png', 50, 50, 201), 'image/png', 's.png')], $json), '"thread"');
+    preg_match('/"no":(\d+)/', request('self', '/post', ['board' => 'test', 'resto' => '1', 'comment' => 'bye', 'password' => 'zz'], $json)[1], $own);
+    expect('delete answers in JSON', 200, request('self', '/delete', ['board' => 'test', 'ids' => [$own[1]], 'password' => 'zz', 'action' => 'delete'], $json), '"ok":true');
+    expect('errors offer a way back', 404, request('anon', '/test/thread/999999', headers: ['Referer: http://127.0.0.1:8099/test/']), 'href="/test/" data-back');
+    $db = new PDO("sqlite:$root/data/channel.sqlite");
+    $db->prepare('UPDATE staff SET passhash = ? WHERE username = ?')->execute([password_hash('admin', PASSWORD_DEFAULT), 'boss']);
+    unset($db);
+    expect('weak password signs in', 302, request('weak', '/admin/login', ['username' => 'boss', 'password' => 'admin']));
+    expect('weak password is pointed out', 200, request('weak', '/admin'), 'Your password is weak');
+    expect('admin signs in again', 302, request('admin', '/admin/login', ['username' => 'boss', 'password' => 'admin']));
+
     expect('logout', 302, request('admin', '/admin/logout', ['token' => token('admin')]));
     expect('logged out', 403, request('admin', '/admin/bans'));
 

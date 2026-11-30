@@ -80,6 +80,38 @@ final class Mod
         }
     }
 
+    /** Stored in the session, so that changing a password signs out every other session. */
+    public static function fingerprint(array $staff): string
+    {
+        return hash('sha256', $staff['passhash']);
+    }
+
+    public function changePassword(array $staff, string $current, string $new, string $again): void
+    {
+        $account = $this->staffById($staff['id']) ?? throw new UserError(__('No such account.'), 404);
+        if (!password_verify($current, $account['passhash'])) {
+            throw new UserError(__('Your current password is wrong.'), 403);
+        }
+        if ($new !== $again) {
+            throw new UserError(__('The two new passwords do not match.'));
+        }
+        if (strlen($new) < 10) {
+            throw new UserError(__('Password must be at least 10 characters.'));
+        }
+        $this->app->db->run('UPDATE staff SET passhash = ? WHERE id = ?', [password_hash($new, PASSWORD_DEFAULT), $account['id']]);
+        $this->record($account, 'change own password', '');
+    }
+
+    /** First steps for a new owner. @return array<string, bool> step => done */
+    public function todo(): array
+    {
+        return [
+            'site' => $this->app->setting('site', 'Channel') !== 'Channel',
+            'rules' => trim($this->app->setting('rules')) !== '',
+            'staff' => (int) $this->app->db->one('SELECT COUNT(*) AS c FROM staff')['c'] > 1,
+        ];
+    }
+
     private function adminCount(): int
     {
         return (int) $this->app->db->one("SELECT COUNT(*) AS c FROM staff WHERE role = 'admin'")['c'];

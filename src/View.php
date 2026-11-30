@@ -75,8 +75,19 @@ final class View
             . "<script src=\"{$this->asset('js/theme.js')}?v=" . App::VERSION . '"></script>'
             . "$extras<script src=\"{$this->asset('js/channel.js')}?v=" . App::VERSION . "\" defer></script>$captcha</head>"
             . "<body id=\"top\" class=\"{$options['class']}\" data-base=\"{$this->e($this->app->prefix())}\" data-board=\"{$this->e($options['board'])}\" data-thread=\"{$options['thread']}\">"
-            . "$top$content$bottom{$this->footer()}$strings"
+            . "$top{$this->flash()}$content$bottom{$this->footer()}$strings"
             . '<div id="bottom"></div></body></html>';
+    }
+
+    /** A one-time confirmation after a staff action. */
+    private function flash(): string
+    {
+        if ($this->staff === null || empty($_SESSION['flash'])) {
+            return '';
+        }
+        $text = $_SESSION['flash'];
+        unset($_SESSION['flash']);
+        return '<div class="notice" role="status">' . $this->e($text) . '</div>';
     }
 
     private function footer(): string
@@ -88,7 +99,8 @@ final class View
                 : "<a lang=\"$code\" hreflang=\"$code\" rel=\"nofollow\" href=\"{$this->u("language/$code")}\">{$this->e($name)}</a>";
         }
         $project = '<a href="' . $this->e(App::REPOSITORY) . '" rel="noopener" target="_blank">Channel</a>';
-        return '<div class="footer">' . $this->link('rules', $this->t('Rules')) . ' &bull; ' . $this->link('faq', $this->t('FAQ'))
+        $manage = $this->staff ? ' &bull; ' . $this->link('admin', $this->t('Manage')) : '';
+        return '<div class="footer">' . $this->link('rules', $this->t('Rules')) . ' &bull; ' . $this->link('faq', $this->t('FAQ')) . $manage
             . '<div class="languages">' . implode(' &middot; ', $languages) . '</div>'
             . '<small class="credit">' . $this->t('Running {channel} v{version}.', ['channel' => $project, 'version' => App::VERSION])
             . ' ' . $this->e(App::COPYRIGHT) . '.</small></div>';
@@ -264,7 +276,7 @@ final class View
         $token = $this->staff ? '<input type="hidden" name="token" value="' . $this->e($_SESSION['token'] ?? '') . '">' : '';
         return "$token<div class=\"bottomCtrl\">{$this->t('Delete Post:')} <label>[<input type=\"checkbox\" name=\"file_only\" value=\"1\"> {$this->t('File Only')}]</label> "
             . "<input type=\"password\" name=\"password\" maxlength=\"64\" placeholder=\"{$this->t('Password')}\" aria-label=\"{$this->t('Deletion password')}\"> "
-            . "<button name=\"action\" value=\"delete\">{$this->t('Delete')}</button> <button name=\"action\" value=\"report\">{$this->t('Report')}</button><br>"
+            . "<button name=\"action\" value=\"delete\" data-confirm=\"{$this->t('This cannot be undone. Continue?')}\">{$this->t('Delete')}</button> <button name=\"action\" value=\"report\">{$this->t('Report')}</button><br>"
             . $this->styleSelector() . '</div>';
     }
 
@@ -343,7 +355,8 @@ final class View
 
     private function teaser(array $post, int $length = 160): string
     {
-        $text = trim(preg_replace('~\[/?(spoiler|code|math|eqn)\]~i', '', preg_replace('~\[spoiler\].*?(\[/spoiler\]|$)~is', '[' . __('hidden') . ']', $post['comment'])));
+        $comment = preg_replace('~\[(math|eqn)\].*?\[/\1\]~is', '[' . __('formula') . ']', $post['comment']);
+        $text = trim(preg_replace('~\[/?(spoiler|code)\]~i', '', preg_replace('~\[spoiler\].*?(\[/spoiler\]|$)~is', '[' . __('hidden') . ']', $comment)));
         $text = mb_strlen($text) > $length ? mb_substr($text, 0, $length) . '...' : $text;
         $subject = $post['subject'] !== '' ? '<b>' . $this->e($post['subject']) . '</b>' . ($text !== '' ? ': ' : '') : '';
         return $subject . $this->e($text);
@@ -449,9 +462,11 @@ final class View
         return $this->layout($title, '<div id="doc">' . $this->box($this->e($title), $text) . '</div>');
     }
 
-    public function message(string $text, ?array $link = null): string
+    public function message(string $text, ?array $link = null, ?string $back = null): string
     {
         $extra = $link ? "<p>[<a href=\"{$this->e($link[0])}\">{$this->e($link[1])}</a>]</p>" : '';
+        // With JavaScript this goes back in history, which keeps what was typed.
+        $extra .= $back !== null ? "<p>[<a href=\"{$this->e($back)}\" data-back>{$this->t('Go back')}</a>]</p>" : '';
         $body = '<p role="alert">' . $this->e($text) . "</p>$extra<p>[" . $this->link('', $this->t('Home')) . ']</p>';
         return $this->layout(__('Notice'), $this->box($this->t('Notice'), $body, 'narrow'), ['nav' => false]);
     }
