@@ -5,6 +5,8 @@ declare(strict_types=1);
 final class View
 {
     private ?string $captchaScript = null;
+    private bool $math = false;
+    private bool $drawing = false;
 
     public function __construct(public App $app, public ?array $staff)
     {
@@ -56,13 +58,22 @@ final class View
             ? '<script type="application/json" id="strings">' . json_encode(Lang::script(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) . '</script>'
             : '';
         $captcha = $this->captchaScript !== null ? '<script src="' . $this->e($this->captchaScript) . '" async defer></script>' : '';
+        // The maths and drawing scripts are loaded only on pages that use them.
+        $extras = '';
+        if ($this->math) {
+            $extras .= "<link rel=\"stylesheet\" href=\"{$this->asset('vendor/katex/katex.min.css')}?v=" . App::VERSION . '">'
+                . "<script src=\"{$this->asset('vendor/katex/katex.min.js')}?v=" . App::VERSION . '" defer></script>';
+        }
+        if ($this->drawing) {
+            $extras .= "<script src=\"{$this->asset('js/draw.js')}?v=" . App::VERSION . '" defer></script>';
+        }
         return '<!doctype html><html lang="' . Lang::current() . '" data-theme="' . $options['theme'] . '"><head><meta charset="utf-8">'
             . '<meta name="viewport" content="width=device-width, initial-scale=1">'
             . '<title>' . $this->e($title) . ($title === $site ? '' : ' - ' . $this->e($site)) . '</title>'
             . "<link rel=\"stylesheet\" href=\"{$this->asset('css/channel.css')}?v=" . App::VERSION . '">'
             . "<link rel=\"icon\" href=\"{$this->asset('img/icon.svg')}\">"
             . "<script src=\"{$this->asset('js/theme.js')}?v=" . App::VERSION . '"></script>'
-            . "<script src=\"{$this->asset('js/channel.js')}?v=" . App::VERSION . "\" defer></script>$captcha</head>"
+            . "$extras<script src=\"{$this->asset('js/channel.js')}?v=" . App::VERSION . "\" defer></script>$captcha</head>"
             . "<body id=\"top\" class=\"{$options['class']}\" data-base=\"{$this->e($this->app->prefix())}\" data-board=\"{$this->e($options['board'])}\" data-thread=\"{$options['thread']}\">"
             . "$top$content$bottom{$this->footer()}$strings"
             . '<div id="bottom"></div></body></html>';
@@ -110,9 +121,11 @@ final class View
     private function header(array $board): string
     {
         $description = $board['description'] !== '' ? "<div class=\"boardSubtitle\">{$this->e($board['description'])}</div>" : '';
-        // Any picture placed in public/img/banners is shown at random.
-        $banners = glob(dirname($this->app->config['uploads']) . '/img/banners/*.{png,jpg,gif,webp,svg}', GLOB_BRACE) ?: [];
-        $banner = $banners ? '<img class="banner" src="' . $this->asset('img/banners/' . rawurlencode(basename($banners[array_rand($banners)]))) . '" width="300" height="100" alt="">' : '';
+        // Any picture placed in public/img/banners is shown at random; otherwise a plain placeholder.
+        // (GLOB_BRACE would be shorter, but some systems such as Alpine Linux do not have it.)
+        $banners = array_values(preg_grep('/\.(png|jpe?g|gif|webp|svg)$/i', glob(dirname($this->app->config['uploads']) . '/img/banners/*') ?: []));
+        $banner = $banners ? '<img class="banner" src="' . $this->asset('img/banners/' . rawurlencode(basename($banners[array_rand($banners)]))) . '" width="300" height="100" alt="">'
+            : '<div class="banner placeholder"><b>Channel</b><small>v' . App::VERSION . '</small></div>';
         return "<div class=\"boardBanner\">$banner<div class=\"boardTitle\">/{$board['id']}/ - {$this->e($board['title'])}</div>$description</div><hr class=\"abovePostForm\">";
     }
 
@@ -143,23 +156,38 @@ final class View
         $captcha = $board['captcha'] && !$staff ? $row($this->t('Verification'), $this->verification()) : '';
         $accept = 'image/jpeg,image/png,image/gif,image/webp' . ($board['video'] ? ',video/webm,video/mp4' : '');
         $spoiler = $board['spoilers'] ? " <label><input type=\"checkbox\" name=\"spoiler\" value=\"1\"> {$this->t('Spoiler')}</label>" : '';
-        $capcode = $staff ? $row($this->t('Staff'), "<label><input type=\"checkbox\" name=\"capcode\" value=\"1\"> {$this->t('Post with my role badge')}</label>") : '';
+        $capcode = $staff ? $row($this->t('Staff'), "<label><input type=\"checkbox\" name=\"capcode\" value=\"1\"> {$this->t('Post with my capcode')}</label>") : '';
         $types = $board['video'] ? 'JPEG, PNG, GIF, WebP, WebM, MP4' : 'JPEG, PNG, GIF, WebP';
         $limit = $this->t('{types}, up to {size}.', ['types' => $types, 'size' => Media::size($board['max_file'])]);
         $read = $this->t('Read the {rules} and {faq} before posting.', ['rules' => $this->link('rules', $this->t('Rules')), 'faq' => $this->link('faq', $this->t('FAQ'))]);
+        $oekaki = '';
+        if ($board['drawing']) {
+            $this->drawing = true;
+            $side = fn (string $name, string $label) => "<input type=\"number\" data-oekaki-$name value=\"400\" min=\"16\" max=\"1200\" aria-label=\"$label\">";
+            $oekaki = "<tr class=\"oekaki js-only\"><th>Oekaki</th><td>{$side('width', $this->t('Width'))} &times; {$side('height', $this->t('Height'))} "
+                . "<button type=\"button\" data-draw>{$this->t('Draw')}</button> <button type=\"button\" data-draw-clear>{$this->t('Clear')}</button></td></tr>";
+        }
+        $formulas = $maths = '';
+        if ($board['math']) {
+            $this->math = true;
+            $formulas = '<div class="mathPreview" aria-live="polite"></div>';
+            $maths = '<li>' . $this->t('Maths: {inline} within a line, {block} on its own.', ['inline' => '[math]x^2[/math]', 'block' => '[eqn]x^2[/eqn]']) . '</li>';
+        }
         $toggle = $thread ? $this->t('Post a Reply') : $this->t('Start a New Thread');
         return "<div class=\"togglePostForm js-only\">[<a href=\"#postForm\" data-toggle-form>$toggle</a>]</div>"
             . "<form id=\"postForm\" class=\"postForm\" method=\"post\" action=\"{$this->u('post')}\" enctype=\"multipart/form-data\" data-max=\"{$board['max_comment']}\">"
             . "<input type=\"hidden\" name=\"board\" value=\"{$board['id']}\"><input type=\"hidden\" name=\"resto\" value=\"$thread\"><table>"
             . $name
-            . $row($this->t('Options'), "<input name=\"options\" aria-label=\"{$this->t('Options')}\" maxlength=\"100\" placeholder=\"sage\">")
+            // Sent as "options" so that browsers do not fill in the visitor's real address.
+            . $row($this->t('Email'), "<input name=\"options\" aria-label=\"{$this->t('Email')}\" maxlength=\"100\" autocomplete=\"off\" placeholder=\"{$this->t('[don\'t put your personal email in here.]')}\">")
             . $row($this->t('Subject'), $subject)
-            . $row($this->t('Comment'), "<textarea name=\"comment\" aria-label=\"{$this->t('Comment')}\" rows=\"4\" maxlength=\"{$board['max_comment']}\"></textarea><div class=\"counter\" aria-live=\"polite\"></div>")
+            . $row($this->t('Comment'), "<textarea name=\"comment\" aria-label=\"{$this->t('Comment')}\" rows=\"4\" maxlength=\"{$board['max_comment']}\"></textarea><div class=\"counter\" aria-live=\"polite\"></div>$formulas")
             . $captcha
+            . $oekaki
             . $row($this->t('File'), "<input type=\"file\" name=\"file\" aria-label=\"{$this->t('File')}\" accept=\"$accept\"" . ($thread ? '' : ' required') . ">$spoiler<div class=\"preview\"></div>")
             . $capcode
             . $row($this->t('Password'), "<input name=\"password\" aria-label=\"{$this->t('Deletion password')}\" type=\"password\" maxlength=\"64\" value=\"{$this->e($password)}\"> <small>{$this->t('(to delete your post)')}</small>")
-            . "<tr><td colspan=\"2\"><ul class=\"formRules\"><li>$limit</li><li>$read</li></ul>"
+            . "<tr><td colspan=\"2\"><ul class=\"formRules\"><li>$limit</li><li>$read</li>$maths</ul>"
             . '<div class="formError" role="alert"></div></td></tr></table></form>';
     }
 
@@ -222,7 +250,8 @@ final class View
         $date = date('m/d/y(D)H:i:s', $post['time']);
         $info = "<div class=\"postInfo\">$check$subject<span class=\"nameBlock\">$name</span> <span class=\"dateTime\" data-utc=\"{$post['time']}\">$date</span> "
             . "<span class=\"postNum\"><a href=\"$anchor\" title=\"{$this->t('Link to this post')}\">No.</a><a href=\"$quote\" data-quote=\"$no\" title=\"{$this->t('Reply to this post')}\">$no</a>$flags$reply</span>$mod</div>";
-        $message = '<blockquote class="postMessage">' . Format::render($post['comment'], $id, $this->app->boards->link(...), $board['spoilers']) . '</blockquote>';
+        $this->math = $this->math || $board['math'];
+        $message = '<blockquote class="postMessage">' . Format::render($post['comment'], $id, $this->app->boards->link(...), $board['spoilers'], $board['math']) . '</blockquote>';
 
         $class = $opening ? 'op' : 'reply';
         $inner = $opening ? $file . $info . $message : $info . $file . $message;
@@ -314,7 +343,7 @@ final class View
 
     private function teaser(array $post, int $length = 160): string
     {
-        $text = trim(preg_replace('~\[/?(spoiler|code)\]~i', '', preg_replace('~\[spoiler\].*?(\[/spoiler\]|$)~is', '[' . __('hidden') . ']', $post['comment'])));
+        $text = trim(preg_replace('~\[/?(spoiler|code|math|eqn)\]~i', '', preg_replace('~\[spoiler\].*?(\[/spoiler\]|$)~is', '[' . __('hidden') . ']', $post['comment'])));
         $text = mb_strlen($text) > $length ? mb_substr($text, 0, $length) . '...' : $text;
         $subject = $post['subject'] !== '' ? '<b>' . $this->e($post['subject']) . '</b>' . ($text !== '' ? ': ' : '') : '';
         return $subject . $this->e($text);
@@ -414,7 +443,7 @@ final class View
     {
         $title = $page === 'faq' ? __('FAQ') : __('Rules');
         $default = $page === 'faq'
-            ? __("How do I reply?\nClick a post number, write your comment and press Post.\n\nWhat is sage?\nPut sage in Options to reply without moving the thread to the top.\n\nWhat is a tripcode?\nType name#password. It shows the same code each time so others can recognise you. Use name##password for a stronger one.\n\nHow is text formatted?\n>text is a quote. >>123 links to a post. >>>/board/ links to a board. [spoiler] and [code] tags also work.")
+            ? __("How do I reply?\nClick a post number, write your comment and press Post.\n\nWhat is sage?\nPut sage in the Email field to reply without moving the thread to the top.\n\nWhat is a tripcode?\nType name#password. It shows the same code each time so others can recognise you. Use name##password for a stronger one.\n\nHow is text formatted?\n>text is a quote. >>123 links to a post. >>>/board/ links to a board. [spoiler] and [code] tags also work.")
             : __("The owner of this site has not written the rules yet.\n\n1. Follow the law.\n2. Do not post personal information.\n3. No spam.");
         $text = nl2br($this->e($this->app->setting($page) ?: $default));
         return $this->layout($title, '<div id="doc">' . $this->box($this->e($title), $text) . '</div>');

@@ -49,6 +49,11 @@ test('media: huge dimensions are refused', function () {
 });
 
 test('media: video is accepted only where the board allows it, with a thumbnail', function () {
+    if (!Media::hasFfmpeg()) {
+        echo "skip  video test: FFmpeg is not installed
+";
+        return;
+    }
     $path = tempnam(sys_get_temp_dir(), 'vid') . '.webm';
     exec('ffmpeg -v error -y -f lavfi -i testsrc=duration=1:size=320x240:rate=5 -metadata title=secretplace ' . escapeshellarg($path), result_code: $code);
     same(0, $code);

@@ -47,7 +47,8 @@ test('lang: every shipped language translates every phrase', function () {
 });
 
 test('lang: every phrase used by the browser script is listed', function () {
-    preg_match_all("~\bt\('((?:[^'\\\\]|\\\\.)*)'~", file_get_contents(__DIR__ . '/../public/js/channel.js'), $m);
+    $script = file_get_contents(__DIR__ . '/../public/js/channel.js') . file_get_contents(__DIR__ . '/../public/js/draw.js');
+    preg_match_all("~\bt\('((?:[^'\\\\]|\\\\.)*)'~", $script, $m);
     same([], array_values(array_diff(array_map('stripslashes', $m[1]), Lang::JS)));
 });
 

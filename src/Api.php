@@ -18,7 +18,7 @@ final class Api
             $out['country_name'] = Geo::name($row['country']);
         }
         if ($row['comment'] !== '') {
-            $out['com'] = Format::render($row['comment'], $board['id'], $app->boards->link(...), $board['spoilers']);
+            $out['com'] = Format::render($row['comment'], $board['id'], $app->boards->link(...), $board['spoilers'], $board['math']);
         }
         if ($row['ext'] !== '') {
             if ($row['filedeleted']) {

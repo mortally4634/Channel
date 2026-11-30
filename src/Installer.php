@@ -6,9 +6,9 @@ final class Installer
 {
     private const SAMPLES = [
         ['gen', 'General', 'Community', []],
-        ['art', 'Artwork', 'Creative', []],
+        ['art', 'Artwork', 'Creative', ['drawing' => true]],
         ['mu', 'Music', 'Interests', []],
-        ['tech', 'Technology', 'Interests', []],
+        ['tech', 'Technology', 'Interests', ['math' => true]],
         ['b', 'Random', 'Other', ['nsfw' => true]],
     ];
 

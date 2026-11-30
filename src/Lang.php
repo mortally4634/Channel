@@ -16,10 +16,12 @@ final class Lang
         'Keyboard shortcuts', 'Press ? to see them.', '(You)', '(OP)', 'just now', '{n} minutes ago', '{n} hours ago', '{n} days ago',
         'Post menu', 'Report post', 'Hide post', 'Show post', 'Hide thread', 'Show thread', 'Watch thread', 'Unwatch thread',
         'Close video', 'Chosen file', '1 minute ago', '1 hour ago', '1 day ago', '1 new post', 'The server sent an unreadable reply.', 'Posting failed.',
-        'Could not reach the server. Your comment is still here.', 'Reply to thread No.{n}', 'Name', 'Options', 'Comment',
+        'Could not reach the server. Your comment is still here.', 'Reply to thread No.{n}', 'Name', 'Email', '[don\'t put your personal email in here.]', 'Comment',
         'Type the code', 'Close', 'Settings', 'Save and reload', 'Update thread', 'Expand or shrink all images',
         'Go to board', 'Go to catalog', 'Close panels', 'This list', 'Stop watching', 'gone', 'Thread Watcher', 'Thread {n}',
         'Updating...', '{n} new posts', 'No new posts', 'This thread is gone.', 'Update failed.',
+        'Pen', 'Eraser', 'Fill', 'Pick colour', 'Line', 'Rectangle', 'Ellipse', 'Colour', 'Size', 'Opacity', 'Undo', 'Redo',
+        'Clear', 'Width', 'Height', 'New canvas', 'Finish', 'Cancel', 'Discard this Oekaki?',
     ];
 
     private static string $code = 'en';

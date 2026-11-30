@@ -492,8 +492,6 @@ return [
             'Vérification',
         'Spoiler' =>
             'Spoiler',
-        'Post with my role badge' =>
-            'Publier avec mon insigne',
         '{types}, up to {size}.' =>
             '{types}, jusqu’à {size}.',
         'Read the {rules} and {faq} before posting.' =>
@@ -502,8 +500,6 @@ return [
             'Répondre',
         'Start a New Thread' =>
             'Lancer un nouveau fil',
-        'Options' =>
-            'Options',
         'File' =>
             'Fichier',
         'Deletion password' =>
@@ -664,8 +660,8 @@ return [
             'Non banni',
         'You are not banned.' =>
             'Vous n’êtes pas banni.',
-        "How do I reply?\nClick a post number, write your comment and press Post.\n\nWhat is sage?\nPut sage in Options to reply without moving the thread to the top.\n\nWhat is a tripcode?\nType name#password. It shows the same code each time so others can recognise you. Use name##password for a stronger one.\n\nHow is text formatted?\n>text is a quote. >>123 links to a post. >>>/board/ links to a board. [spoiler] and [code] tags also work." =>
-            "Comment répondre ?\nCliquez sur le numéro d’un message, écrivez votre commentaire et envoyez-le.\n\nQu’est-ce que sage ?\nÉcrivez sage dans Options pour répondre sans faire remonter le fil.\n\nQu’est-ce qu’un tripcode ?\nSaisissez nom#motdepasse. Le même code s’affiche à chaque fois pour qu’on vous reconnaisse. Utilisez nom##motdepasse pour un code plus sûr.\n\nComment mettre en forme le texte ?\n>texte est une citation. >>123 renvoie à un message. >>>/board/ renvoie à un forum. Les balises [spoiler] et [code] fonctionnent aussi.",
+        "How do I reply?\nClick a post number, write your comment and press Post.\n\nWhat is sage?\nPut sage in the Email field to reply without moving the thread to the top.\n\nWhat is a tripcode?\nType name#password. It shows the same code each time so others can recognise you. Use name##password for a stronger one.\n\nHow is text formatted?\n>text is a quote. >>123 links to a post. >>>/board/ links to a board. [spoiler] and [code] tags also work." =>
+            "Comment répondre ?\nCliquez sur le numéro d’un message, écrivez votre commentaire et envoyez-le.\n\nQu’est-ce que sage ?\nÉcrivez sage dans E-mail pour répondre sans faire remonter le fil.\n\nQu’est-ce qu’un tripcode ?\nSaisissez nom#motdepasse. Le même code s’affiche à chaque fois pour qu’on vous reconnaisse. Utilisez nom##motdepasse pour un code plus sûr.\n\nComment mettre en forme le texte ?\n>texte est une citation. >>123 renvoie à un message. >>>/board/ renvoie à un forum. Les balises [spoiler] et [code] fonctionnent aussi.",
         "The owner of this site has not written the rules yet.\n\n1. Follow the law.\n2. Do not post personal information.\n3. No spam." =>
             "Le responsable de ce site n’a pas encore rédigé les règles.\n\n1. Respectez la loi.\n2. Ne publiez pas d’informations personnelles.\n3. Pas de spam.",
         'Something went wrong on the server. Please try again.' =>
@@ -818,5 +814,57 @@ return [
             'Informations personnelles',
         'Wrong board' =>
             'Mauvais forum',
+        'Draw' =>
+            'Dessiner',
+        'Pen' =>
+            'Crayon',
+        'Eraser' =>
+            'Gomme',
+        'Fill' =>
+            'Remplir',
+        'Pick colour' =>
+            'Pipette',
+        'Line' =>
+            'Ligne',
+        'Rectangle' =>
+            'Rectangle',
+        'Ellipse' =>
+            'Ellipse',
+        'Colour' =>
+            'Couleur',
+        'Size' =>
+            'Taille',
+        'Opacity' =>
+            'Opacité',
+        'Undo' =>
+            'Annuler l’action',
+        'Redo' =>
+            'Rétablir',
+        'Clear' =>
+            'Effacer',
+        'Width' =>
+            'Largeur',
+        'Height' =>
+            'Hauteur',
+        'New canvas' =>
+            'Nouvelle toile',
+        'Cancel' =>
+            'Annuler',
+        'Maths: {inline} within a line, {block} on its own.' =>
+            'Formules : {inline} dans une ligne, {block} à part.',
+        'Allow maths notation' =>
+            'Autoriser la notation mathématique',
+        'Email' =>
+            'E-mail',
+        '[don\'t put your personal email in here.]' =>
+            '[n’indiquez pas votre e-mail personnel ici.]',
+        'Post with my capcode' =>
+            'Publier avec mon capcode',
+        'Allow Oekaki' =>
+            'Autoriser l’Oekaki',
+        'Finish' =>
+            'Terminer',
+        'Discard this Oekaki?' =>
+            'Abandonner cet Oekaki ?',
     ],
 ];

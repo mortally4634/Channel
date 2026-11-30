@@ -6,7 +6,7 @@ final class Boards
 {
     public const DEFAULTS = [
         'description' => '', 'nsfw' => false, 'default_name' => 'Anonymous', 'forced_anon' => false,
-        'poster_ids' => false, 'spoilers' => true, 'video' => false, 'captcha' => true, 'flags' => false,
+        'poster_ids' => false, 'spoilers' => true, 'video' => false, 'captcha' => true, 'flags' => false, 'math' => false, 'drawing' => false,
         'per_page' => 15, 'pages' => 10, 'bump_limit' => 300, 'image_limit' => 150, 'max_comment' => 2000,
         'thread_cooldown' => 600, 'reply_cooldown' => 60, 'max_file' => 4194304, 'archive_days' => 3,
     ];
@@ -247,10 +247,10 @@ final class Boards
         return $new;
     }
 
-    /** Rewrites quote links, outside code blocks, for a post leaving board $from. */
+    /** Rewrites quote links, outside code and formulas, for a post leaving board $from. */
     private function renumber(string $comment, string $from, array $map): string
     {
-        $parts = preg_split('~(\[code\].*?\[/code\])~s', $comment, -1, PREG_SPLIT_DELIM_CAPTURE);
+        $parts = preg_split('~(\[code\].*?\[/code\]|\[math\].*?\[/math\]|\[eqn\].*?\[/eqn\])~s', $comment, -1, PREG_SPLIT_DELIM_CAPTURE);
         foreach ($parts as $i => &$part) {
             if ($i % 2) {
                 continue;

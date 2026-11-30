@@ -127,7 +127,7 @@ try {
     expect('own post deleted', 302, request('anon', '/delete', ['board' => 'test', 'ids' => ['2'], 'password' => 'pw2', 'action' => 'delete']));
     lacks('id="p2"', request('anon', '/test/thread/1')[1]);
 
-    $footer = 'Running <a href="https://github.com/mortally4634/Channel" rel="noopener" target="_blank">Channel</a> v1.0.1.';
+    $footer = 'Running <a href="https://github.com/mortally4634/Channel" rel="noopener" target="_blank">Channel</a> v1.0.3.';
     expect('footer names the version and project', 200, request('anon', '/'), $footer, 'NuKoma and the Channel developers');
 
     [$code, , $head] = request('reader', '/language/es', headers: ['Referer: http://127.0.0.1:8099/test/']);
@@ -192,6 +192,15 @@ try {
     expect('imported thread is online', 200, request('anon', '/old/thread/7'), 'imported text', 'From before', 'nine.png');
     exec($command, $again, $status);
     same(1, $status);
+
+    lacks('katex', request('anon', '/test/')[1]);
+    expect('maths and drawing switched on', 302, request('admin', '/admin/action', $board + ['math' => '1', 'drawing' => '1', 'token' => token('admin')]));
+    expect('maths post', 200, request('anon', '/post', ['board' => 'test', 'resto' => '1', 'comment' => '[math]a^2[/math]'], $json));
+    expect('maths and drawing on the page', 200, request('anon', '/test/thread/1'),
+        '<span class="math">a^2</span>', 'vendor/katex/katex.min.js', 'js/draw.js', 'data-draw');
+    expect('renderer is served', 200, request('anon', '/vendor/katex/katex.min.js'), 'katex');
+    expect('drawing script is served', 200, request('anon', '/js/draw.js'), 'ChannelDraw');
+    expect('maths and drawing off again', 302, request('admin', '/admin/action', $board + ['token' => token('admin')]));
 
     expect('sticky', 302, request('admin', '/admin/action', ['do' => 'sticky', 'board' => 'test', 'no' => '1', 'on' => '1', 'token' => token('admin')]));
     expect('ban the poster', 302, request('admin', '/admin/action',

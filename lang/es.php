@@ -492,8 +492,6 @@ return [
             'Verificación',
         'Spoiler' =>
             'Spoiler',
-        'Post with my role badge' =>
-            'Publicar con mi distintivo',
         '{types}, up to {size}.' =>
             '{types}, hasta {size}.',
         'Read the {rules} and {faq} before posting.' =>
@@ -502,8 +500,6 @@ return [
             'Responder',
         'Start a New Thread' =>
             'Crear un hilo nuevo',
-        'Options' =>
-            'Opciones',
         'File' =>
             'Archivo',
         'Deletion password' =>
@@ -664,8 +660,8 @@ return [
             'No estás expulsado',
         'You are not banned.' =>
             'No estás expulsado.',
-        "How do I reply?\nClick a post number, write your comment and press Post.\n\nWhat is sage?\nPut sage in Options to reply without moving the thread to the top.\n\nWhat is a tripcode?\nType name#password. It shows the same code each time so others can recognise you. Use name##password for a stronger one.\n\nHow is text formatted?\n>text is a quote. >>123 links to a post. >>>/board/ links to a board. [spoiler] and [code] tags also work." =>
-            "¿Cómo respondo?\nPulsa el número de un mensaje, escribe tu comentario y pulsa Publicar.\n\n¿Qué es sage?\nEscribe sage en Opciones para responder sin subir el hilo.\n\n¿Qué es un tripcode?\nEscribe nombre#contraseña. Muestra siempre el mismo código para que te reconozcan. Usa nombre##contraseña para uno más seguro.\n\n¿Cómo se da formato al texto?\n>texto es una cita. >>123 enlaza a un mensaje. >>>/board/ enlaza a un tablón. También funcionan las etiquetas [spoiler] y [code].",
+        "How do I reply?\nClick a post number, write your comment and press Post.\n\nWhat is sage?\nPut sage in the Email field to reply without moving the thread to the top.\n\nWhat is a tripcode?\nType name#password. It shows the same code each time so others can recognise you. Use name##password for a stronger one.\n\nHow is text formatted?\n>text is a quote. >>123 links to a post. >>>/board/ links to a board. [spoiler] and [code] tags also work." =>
+            "¿Cómo respondo?\nPulsa el número de un mensaje, escribe tu comentario y pulsa Publicar.\n\n¿Qué es sage?\nEscribe sage en Correo para responder sin subir el hilo.\n\n¿Qué es un tripcode?\nEscribe nombre#contraseña. Muestra siempre el mismo código para que te reconozcan. Usa nombre##contraseña para uno más seguro.\n\n¿Cómo se da formato al texto?\n>texto es una cita. >>123 enlaza a un mensaje. >>>/board/ enlaza a un tablón. También funcionan las etiquetas [spoiler] y [code].",
         "The owner of this site has not written the rules yet.\n\n1. Follow the law.\n2. Do not post personal information.\n3. No spam." =>
             "El responsable de este sitio todavía no ha escrito las reglas.\n\n1. Cumple la ley.\n2. No publiques datos personales.\n3. Nada de spam.",
         'Something went wrong on the server. Please try again.' =>
@@ -818,5 +814,57 @@ return [
             'Información personal',
         'Wrong board' =>
             'Tablón equivocado',
+        'Draw' =>
+            'Dibujar',
+        'Pen' =>
+            'Lápiz',
+        'Eraser' =>
+            'Goma',
+        'Fill' =>
+            'Rellenar',
+        'Pick colour' =>
+            'Cuentagotas',
+        'Line' =>
+            'Línea',
+        'Rectangle' =>
+            'Rectángulo',
+        'Ellipse' =>
+            'Elipse',
+        'Colour' =>
+            'Color',
+        'Size' =>
+            'Tamaño',
+        'Opacity' =>
+            'Opacidad',
+        'Undo' =>
+            'Deshacer',
+        'Redo' =>
+            'Rehacer',
+        'Clear' =>
+            'Vaciar',
+        'Width' =>
+            'Ancho',
+        'Height' =>
+            'Alto',
+        'New canvas' =>
+            'Lienzo nuevo',
+        'Cancel' =>
+            'Cancelar',
+        'Maths: {inline} within a line, {block} on its own.' =>
+            'Fórmulas: {inline} dentro de una línea, {block} en un bloque aparte.',
+        'Allow maths notation' =>
+            'Permitir notación matemática',
+        'Email' =>
+            'Correo',
+        '[don\'t put your personal email in here.]' =>
+            '[no pongas aquí tu correo personal.]',
+        'Post with my capcode' =>
+            'Publicar con mi capcode',
+        'Allow Oekaki' =>
+            'Permitir Oekaki',
+        'Finish' =>
+            'Terminar',
+        'Discard this Oekaki?' =>
+            '¿Descartar este Oekaki?',
     ],
 ];

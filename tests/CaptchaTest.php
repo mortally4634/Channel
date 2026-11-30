@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /** A site using a third-party service whose replies are supplied by the test. */
-ini_set('error_log', '/dev/null'); // The unreachable-service test logs on purpose.
+ini_set('error_log', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null'); // The unreachable-service test logs on purpose.
 
 function captchaSite(string $provider, ?array $reply, array &$sent = []): App
 {

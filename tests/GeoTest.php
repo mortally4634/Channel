@@ -70,8 +70,13 @@ test('flags: fall back to the database, and visitors cannot choose their own', f
 
 test('db: upgrading an older database adds the new column', function () {
     $app = site();
-    $app->db->run('ALTER TABLE posts DROP COLUMN country');
+    // Rebuild the table without the new column. (Old SQLite versions cannot drop columns.)
+    post($app, null);
+    $columns = array_diff(array_keys($app->db->one('SELECT * FROM posts')), ['country']);
+    $app->db->run('CREATE TABLE posts_old AS SELECT ' . implode(', ', $columns) . ' FROM posts');
+    $app->db->run('DROP TABLE posts');
+    $app->db->run('ALTER TABLE posts_old RENAME TO posts');
     $app->db->install();
     post($app, null);
-    same('', $app->db->one('SELECT country FROM posts')['country']);
+    same(['', ''], array_column($app->db->all('SELECT country FROM posts'), 'country'));
 });

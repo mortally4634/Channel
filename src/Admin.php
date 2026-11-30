@@ -419,6 +419,7 @@ final class Admin
             'archive_days' => $this->t('Days kept in archive'), 'nsfw' => $this->t('Not safe for work'),
             'forced_anon' => $this->t('Everyone is anonymous'), 'poster_ids' => $this->t('Show poster IDs'), 'spoilers' => $this->t('Allow spoilers'),
             'video' => $this->t('Allow WebM and MP4 (needs FFmpeg)'), 'captcha' => $this->t('Require verification'), 'flags' => $this->t('Show country flags'),
+            'math' => $this->t('Allow maths notation'), 'drawing' => $this->t('Allow Oekaki'),
         ];
         $form = function (array $board, bool $new) use ($labels): string {
             $fields = $new

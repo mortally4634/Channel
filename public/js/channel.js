@@ -157,7 +157,31 @@
     });
   }
 
-  const refresh = () => { $$('#delform .postContainer').forEach(decorate); backlinks(); };
+  /* ---------- Maths ---------- */
+
+  function typeset(node, formula, block) {
+    node.dataset.typeset = '1';
+    // trust: false blocks links and raw HTML; the size and expansion limits stop huge output.
+    window.katex.render(formula, node, { displayMode: block, throwOnError: false, trust: false, maxSize: 20, maxExpand: 200, strict: 'ignore' });
+  }
+
+  function renderMath(root = document) {
+    if (!window.katex) return;
+    $$('.math:not([data-typeset])', root).forEach((node) => typeset(node, node.textContent, node.classList.contains('mathBlock')));
+  }
+
+  /** Shows the formulas in a comment while it is being written. */
+  function previewMath(box, comment) {
+    box.replaceChildren();
+    if (!window.katex) return;
+    for (const match of [...comment.matchAll(/\[(math|eqn)\]([\s\S]*?)\[\/\1\]/g)].slice(0, 20)) {
+      const node = el('div');
+      typeset(node, match[2], match[1] === 'eqn');
+      box.append(node);
+    }
+  }
+
+  const refresh = () => { $$('#delform .postContainer').forEach(decorate); backlinks(); renderMath(); };
 
   /* ---------- Hiding ---------- */
 
@@ -205,6 +229,7 @@
     const copy = source.cloneNode(true);
     copy.removeAttribute('id');
     const box = el('div', { id: 'postPreview' }, copy);
+    renderMath(copy);
     document.body.append(box);
     const at = a.getBoundingClientRect();
     const left = Math.max(4, Math.min(at.right + 8, innerWidth - box.offsetWidth - 8));
@@ -290,7 +315,11 @@
     const preview = $('.preview', form);
     const max = Number($('#postForm').dataset.max);
     const draftKey = `draft.${board}.${thread}`;
-    const count = () => { counter.textContent = `${[...comment.value].length} / ${max}`; };
+    const formulas = $('.mathPreview', form);
+    const count = () => {
+      counter.textContent = `${[...comment.value].length} / ${max}`;
+      if (formulas) previewMath(formulas, comment.value);
+    };
 
     // The tripcode password after # is never written to storage.
     const remembered = store.get('name', '');
@@ -320,6 +349,22 @@
       showFile();
       return true;
     };
+    $('[data-draw]', form)?.addEventListener('click', () => {
+      const current = file.files[0];
+      window.ChannelDraw?.open({
+        t,
+        source: current?.type.startsWith('image/') ? current : null,
+        width: Number($('[data-oekaki-width]', form)?.value),
+        height: Number($('[data-oekaki-height]', form)?.value),
+        done: (blob) => attach([new File([blob], 'oekaki.png', { type: 'image/png' })]),
+      });
+    });
+    // Clear removes an attached Oekaki, and leaves any other chosen file alone.
+    $('[data-draw-clear]', form)?.addEventListener('click', () => {
+      if (file.files[0]?.name !== 'oekaki.png') return;
+      file.value = '';
+      showFile();
+    });
     form.addEventListener('dragover', (e) => { e.preventDefault(); form.classList.add('dragging'); });
     form.addEventListener('dragleave', () => form.classList.remove('dragging'));
     form.addEventListener('drop', (e) => { e.preventDefault(); form.classList.remove('dragging'); attach(e.dataTransfer.files); });
@@ -392,7 +437,9 @@
       $('.formRules', form)?.remove();
       form.elements.comment.value = '';
       $$('th', form).forEach((th) => th.remove());
-      const hints = { name: t('Name'), options: t('Options'), comment: t('Comment'), captcha: t('Type the code') };
+      const hints = { name: t('Name'), comment: t('Comment'), captcha: t('Type the code') };
+      // Quick reply has no labels, so the Email hint has to name the field too.
+      if (form.elements.options) form.elements.options.placeholder = `${t('Email')} ${t('[don\'t put your personal email in here.]')}`;
       for (const [field, hint] of Object.entries(hints)) if (form.elements[field]) form.elements[field].placeholder ||= hint;
       $$('.captchaWidget', form).forEach((box) => box.replaceChildren());
       panel = makePanel('quickReply', t('Reply to thread No.{n}', { n: thread }), form);
@@ -647,6 +694,7 @@
   });
 
   document.addEventListener('keydown', (event) => {
+    if ($('dialog[open]')) return; // The Oekaki window handles its own keys.
     if (event.key === 'Enter' && event.target.matches('[data-op-search]')) {
       location.href = `${event.target.dataset.catalog}#s=${encodeURIComponent(event.target.value)}`;
     }

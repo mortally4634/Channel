@@ -40,6 +40,9 @@ html[data-theme="peach"] .home { --head: #ffccaa; --link: var(--title); }
 
 /* Navigation and banner */
 .banner { display: block; margin: 0 auto 8px; max-width: 100%; height: auto; border: 1px solid var(--text); }
+.banner.placeholder { display: flex; flex-direction: column; justify-content: center; width: 300px; height: 100px; background: var(--field); color: var(--text); border-color: var(--line); }
+.placeholder b { font: bold 22px Tahoma, sans-serif; }
+.placeholder small { font-size: 11px; opacity: .7; }
 .boardNav { font-size: 9pt; display: flex; justify-content: space-between; gap: 1em; flex-wrap: wrap; }
 .boardNav.foot { clear: both; padding-top: 10px; }
 .boardBanner { text-align: center; margin: 14px 0 8px; }
@@ -124,6 +127,32 @@ s:hover, s:focus { color: #fff !important; }
 .threadHidden > :not(.opContainer), .threadHidden .file, .threadHidden .postMessage, .replyHidden .file, .replyHidden .postMessage { display: none !important; }
 .threadHidden .postInfo, .replyHidden .postInfo { opacity: .5; }
 
+/* Maths */
+.math { display: inline-block; max-width: 100%; overflow: auto hidden; vertical-align: middle; }
+.mathBlock { display: block; margin: .5em 0; }
+.mathPreview:not(:empty) { background: var(--field); border: 1px solid var(--line); padding: 4px 8px; max-height: 150px; overflow: auto; }
+
+/* The Email hint is long, so it is set small. */
+.postForm input[name=options], .postForm td > input[name=options]:not([type]) { width: 244px; }
+input[name=options]::placeholder { font-size: 8pt; }
+.oekaki input[type=number], #quickReply .oekaki input[type=number] { width: 5em; }
+
+/* Oekaki window */
+.drawing { background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 0; max-width: 98vw; max-height: 96vh; }
+.drawing::backdrop { background: rgba(0,0,0,.5); }
+.drawing .panelHead { cursor: default; }
+.drawBar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px; }
+.drawBar button { cursor: pointer; }
+.drawBar [aria-pressed="true"] { background: var(--head); color: var(--head-text); border-style: inset; }
+.drawBar input[type=number] { width: 6em; }
+.swatches { display: flex; flex-wrap: wrap; gap: 2px; }
+.swatches button { width: 20px; height: 20px; border: 1px solid #777; padding: 0; }
+.drawScroll { padding: 4px 8px; overflow: auto; }
+.drawStage { position: relative; max-width: 100%; margin: auto; background: #fff; box-shadow: 0 0 0 1px #777; }
+.drawStage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.drawOver { cursor: crosshair; touch-action: none; }
+.drawEnd { margin-left: auto; }
+
 /* Floating panels */
 .panel { position: fixed; z-index: 20; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(0,0,0,.25); max-height: 90vh; overflow: auto; }
 .panelHead { background: var(--head); color: var(--head-text); font-weight: bold; padding: 3px 6px; display: flex; justify-content: space-between; gap: 1em; cursor: move; touch-action: none; user-select: none; }
@@ -191,8 +220,13 @@ s:hover, s:focus { color: #fff !important; }
   .boardList { max-height: 4.5em; overflow-y: auto; }
   .boardNav a, .navLinks a, .pagelist a { display: inline-block; padding: 5px 2px; }
   input, textarea, select, button { font-size: 16px; }
-  .postForm th { width: 72px; }
-  .postForm td > input:not([type]), .postForm td > input[type=password] { width: 100%; }
+  /* Fixed columns stop one wide control from pushing the whole form off the screen. */
+  .postForm table { table-layout: fixed; }
+  .postForm th { width: 88px; font-size: 9pt; overflow-wrap: anywhere; }
+  .postForm input[type=file] { width: 100%; }
+  .postForm td > input:not([type]), .postForm td > input[type=password], .postForm td > input[name=options]:not([type]) { width: 100%; }
+  /* Verification widgets have a fixed width; let them scroll inside the form. */
+  .captchaWidget { max-width: calc(100vw - 110px); }
   .sideArrows { display: none; }
   .post.reply { display: flow-root; max-width: 100%; border-width: 0 0 1px; }
   .post.op { border-bottom: 1px solid var(--line); }

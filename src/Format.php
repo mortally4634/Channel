@@ -12,31 +12,39 @@ final class Format
     }
 
     /** @param callable(string, ?int): ?string $resolve returns the address of a board or post, or null */
-    public static function render(string $text, string $board, callable $resolve, bool $spoilers = true): string
+    public static function render(string $text, string $board, callable $resolve, bool $spoilers = true, bool $math = false): string
     {
         $text = str_replace(["\r\n", "\r"], "\n", $text);
         $text = preg_replace('/[\x00-\x08\x0B-\x1F\x7F]/', '', $text);
-        $parts = preg_split('~\[code\](.*?)\[/code\]~s', $text, -1, PREG_SPLIT_DELIM_CAPTURE);
+        // Blocks that are kept exactly as typed. Maths is typeset in the browser.
+        $blocks = $math ? '~(\[code\].*?\[/code\]|\[eqn\].*?\[/eqn\])~s' : '~(\[code\].*?\[/code\])~s';
         $html = '';
-        foreach ($parts as $i => $part) {
-            $html .= $i % 2
-                ? '<pre class="code">' . self::e(trim($part, "\n")) . '</pre>'
-                : self::prose($part, $board, $resolve, $spoilers);
+        foreach (preg_split($blocks, $text, -1, PREG_SPLIT_DELIM_CAPTURE) as $i => $part) {
+            if ($i % 2 === 0) {
+                $html .= self::prose($part, $board, $resolve, $spoilers, $math);
+            } elseif (str_starts_with($part, '[code]')) {
+                $html .= '<pre class="code">' . self::e(trim(substr($part, 6, -7), "\n")) . '</pre>';
+            } else {
+                $html .= '<div class="math mathBlock">' . self::e(trim(substr($part, 5, -6), "\n")) . '</div>';
+            }
         }
         return $html;
     }
 
-    private static function prose(string $text, string $board, callable $resolve, bool $spoilers): string
+    private static function prose(string $text, string $board, callable $resolve, bool $spoilers, bool $math): string
     {
+        $tokens = $math ? str_replace('~(', '~(\[math\].*?\[/math\]|', self::TOKENS) : self::TOKENS;
         $open = 0;
         $lines = [];
         foreach (explode("\n", preg_replace('/\n{3,}/', "\n\n", $text)) as $line) {
             $quote = preg_match('~^>(?!>\d|>>/[a-z0-9]+/)~i', $line) === 1;
             // Spoilers are closed and reopened on each line so tags never cross a quote span.
             $out = str_repeat('<s>', $open);
-            foreach (preg_split(self::TOKENS, $line, -1, PREG_SPLIT_DELIM_CAPTURE) as $i => $token) {
+            foreach (preg_split($tokens, $line, -1, PREG_SPLIT_DELIM_CAPTURE) as $i => $token) {
                 if ($i % 2 === 0) {
                     $out .= self::e($token);
+                } elseif ($math && str_starts_with($token, '[math]')) {
+                    $out .= '<span class="math">' . self::e(substr($token, 6, -7)) . '</span>';
                 } elseif ($spoilers && strcasecmp($token, '[spoiler]') === 0) {
                     $open++;
                     $out .= '<s>';
